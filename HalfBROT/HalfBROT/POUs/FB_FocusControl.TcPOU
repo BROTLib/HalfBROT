@@ -269,8 +269,10 @@ END_IF
 // No power status within ptPowerTimeout: focus error (below), the lock stays closed. Locking is unchanged: without
 // the request or on bError the lock closes and the drive drops in this cycle. bError and fbAxis.Ready are those of the
 // last fbAxis call.
+// a running MC_Stop keeps the power until it is done, also when somebody else drops Enable meanwhile (the pendant with its
+// selector on the focus does): a drive switched off mid-stop is an NC error (0x4260). Never powers a drive that is off.
 fbFocusUnlock(
-	bRequest		:= bManualUnlock OR bEnable,
+	bRequest		:= bManualUnlock OR bEnable OR (bHoldOnStop AND fbAxis.Ready),
 	bError			:= bError,
 	bPowered		:= fbAxis.Ready,
 	bReset			:= bReset,
