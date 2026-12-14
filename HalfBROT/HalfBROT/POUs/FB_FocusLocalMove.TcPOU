@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusLocalMove" Id="{428159ff-be0d-440b-b461-695954204ed0}" SpecialFunc="None">
+    <Declaration><![CDATA[// A focus target written outside automatic positioning (HMI MoveFocus with the cabinet switch on Local, HalfBROT#181) is
+// moved to once: bActive lets the follower run until it has arrived. A jog, a Stop(), an error, a homing, a manual unlock
+// or the return to automatic positioning ends it. Call once per cycle before the follower.
+FUNCTION_BLOCK FB_FocusLocalMove
+VAR_INPUT
+	bTargetWritten	: BOOL;		// Position was written since the last call
+	bAllowed		: BOOL;		// not automatic, no manual unlock, calibrated, no error, no homing
+	bJogging		: BOOL;
+	bCancel			: BOOL;		// Stop()
+	bSettled		: BOOL;		// FB_MoveFollower of the last cycle
+	bMoving			: BOOL;
+END_VAR
+VAR_OUTPUT
+	bActive			: BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT bAllowed OR bJogging OR bCancel THEN
+	bActive := FALSE;
+ELSIF bTargetWritten THEN
+	bActive := TRUE;
+ELSIF bSettled AND NOT bMoving THEN
+	bActive := FALSE;
+END_IF
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

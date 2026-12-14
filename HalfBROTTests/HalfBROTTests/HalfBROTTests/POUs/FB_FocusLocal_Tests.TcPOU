@@ -1,0 +1,176 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusLocal_Tests" Id="{9fade018-8153-4c70-8e07-b9a8277d9176}" SpecialFunc="None">
+    <Declaration><![CDATA[// HMI focus control outside automatic (HalfBROT#181): FB_FocusJogWake, FB_FocusLocalMove and the operator enable of
+// FB_FocusDriveEnable. Pure logic, no NC axis.
+FUNCTION_BLOCK FB_FocusLocal_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Held_Jog_On_Locked_Focus_Wakes_And_Arms();
+Release_Before_Unlock_Ends_The_Wake();
+Request_Stored_While_Blocked_Never_Wakes();
+Enabled_Focus_Is_Not_Woken();
+Both_Directions_Do_Not_Wake();
+Written_Target_Is_Moved_To_Once();
+Not_Allowed_Jog_And_Stop_End_It();
+Operator_Enable_Locks_Again_Outside_Automatic();
+]]></ST>
+    </Implementation>
+    <Method Name="Held_Jog_On_Locked_Focus_Wakes_And_Arms" Id="{d7e98c13-cfeb-4995-8e92-0ed3098b8cc6}">
+      <Declaration><![CDATA[METHOD PRIVATE Held_Jog_On_Locked_Focus_Wakes_And_Arms
+VAR
+	fb	: HalfBROT.FB_FocusJogWake;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Held_Jog_On_Locked_Focus_Wakes_And_Arms');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertTrue(Condition := fb.bWaking, Message := 'a new request on a locked focus wakes it');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertTrue(Condition := fb.bWaking, Message := 'stays waking while the drive powers up');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := TRUE, bJogging := FALSE);
+AssertTrue(Condition := fb.bWaking, Message := 'one more hidden cycle so the jog request arms');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := TRUE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'then the request is shown');
+AssertTrue(Condition := fb.bOwnsJog, Message := 'the jog belongs to the wake');
+fb(bMovePos := FALSE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := TRUE, bJogging := TRUE);
+AssertTrue(Condition := fb.bOwnsJog, Message := 'still owned while the axis ramps down');
+fb(bMovePos := FALSE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := TRUE, bJogging := FALSE);
+AssertFalse(Condition := fb.bOwnsJog, Message := 'released at standstill');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Release_Before_Unlock_Ends_The_Wake" Id="{274142e8-a7dd-42b1-b2b8-d760d5039c2d}">
+      <Declaration><![CDATA[METHOD PRIVATE Release_Before_Unlock_Ends_The_Wake
+VAR
+	fb	: HalfBROT.FB_FocusJogWake;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Release_Before_Unlock_Ends_The_Wake');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+fb(bMovePos := FALSE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'released: no longer waking');
+AssertFalse(Condition := fb.bOwnsJog, Message := 'nothing to own');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Request_Stored_While_Blocked_Never_Wakes" Id="{e7a3b05c-a35e-4d44-bbd7-3fd0e24ca446}">
+      <Declaration><![CDATA[METHOD PRIVATE Request_Stored_While_Blocked_Never_Wakes
+VAR
+	fb	: HalfBROT.FB_FocusJogWake;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Request_Stored_While_Blocked_Never_Wakes');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := FALSE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'not during an error or homing');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'the same held request does not start later');
+fb(bMovePos := FALSE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertTrue(Condition := fb.bWaking, Message := 'a new press does');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Enabled_Focus_Is_Not_Woken" Id="{488dd7f6-dc15-492d-a695-2ff9e93ca00a}">
+      <Declaration><![CDATA[METHOD PRIVATE Enabled_Focus_Is_Not_Woken
+VAR
+	fb	: HalfBROT.FB_FocusJogWake;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Enabled_Focus_Is_Not_Woken');
+fb(bMovePos := TRUE, bMoveNeg := FALSE, bLocked := FALSE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'pendant or power-on holds the drive');
+AssertFalse(Condition := fb.bOwnsJog, Message := 'not owned');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Both_Directions_Do_Not_Wake" Id="{6ea8e10d-af65-4ada-aa56-90620b9527b5}">
+      <Declaration><![CDATA[METHOD PRIVATE Both_Directions_Do_Not_Wake
+VAR
+	fb	: HalfBROT.FB_FocusJogWake;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Both_Directions_Do_Not_Wake');
+fb(bMovePos := TRUE, bMoveNeg := TRUE, bLocked := TRUE, bCanWake := TRUE, bAllowPos := TRUE, bAllowNeg := TRUE, bCanJog := FALSE, bJogging := FALSE);
+AssertFalse(Condition := fb.bWaking, Message := 'both pressed: no jog');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Written_Target_Is_Moved_To_Once" Id="{7c365678-26ca-4569-88b9-15581e294af5}">
+      <Declaration><![CDATA[METHOD PRIVATE Written_Target_Is_Moved_To_Once
+VAR
+	fb	: HalfBROT.FB_FocusLocalMove;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Written_Target_Is_Moved_To_Once');
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'nothing without a written target');
+fb(bTargetWritten := TRUE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := TRUE, bMoving := FALSE);
+AssertTrue(Condition := fb.bActive, Message := 'a new target starts, also after an arrival');
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := TRUE);
+AssertTrue(Condition := fb.bActive, Message := 'runs while moving');
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+AssertTrue(Condition := fb.bActive, Message := 'a miss that is retried keeps it');
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := TRUE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'ends on arrival');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Not_Allowed_Jog_And_Stop_End_It" Id="{f89ca7ea-9039-4d97-a211-697cc5a5ac85}">
+      <Declaration><![CDATA[METHOD PRIVATE Not_Allowed_Jog_And_Stop_End_It
+VAR
+	fb	: HalfBROT.FB_FocusLocalMove;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Not_Allowed_Jog_And_Stop_End_It');
+fb(bTargetWritten := TRUE, bAllowed := FALSE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'not in automatic, uncalibrated or in error');
+fb(bTargetWritten := TRUE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := TRUE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'a jog ends it');
+fb(bTargetWritten := TRUE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := TRUE, bSettled := FALSE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'Stop() ends it');
+fb(bTargetWritten := FALSE, bAllowed := TRUE, bJogging := FALSE, bCancel := FALSE, bSettled := FALSE, bMoving := FALSE);
+AssertFalse(Condition := fb.bActive, Message := 'and it does not come back');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Operator_Enable_Locks_Again_Outside_Automatic" Id="{ea20609b-d50f-402d-876c-07ece2a6dc66}">
+      <Declaration><![CDATA[METHOD PRIVATE Operator_Enable_Locks_Again_Outside_Automatic
+VAR
+	fb	: HalfBROT.FB_FocusDriveEnable;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Operator_Enable_Locks_Again_Outside_Automatic');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := FALSE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := FALSE);
+AssertFalse(Condition := fb.bEnableOff, Message := 'manual: somebody else s drive is left alone');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := FALSE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := TRUE);
+AssertTrue(Condition := fb.bEnableOn, Message := 'a jog or local move enables in manual');
+AssertFalse(Condition := fb.bEnableOff, Message := 'not while wanted');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := FALSE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := FALSE);
+AssertTrue(Condition := fb.bEnableOff, Message := 'locks after the brake delay');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := FALSE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := FALSE);
+AssertFalse(Condition := fb.bEnableOff, Message := 'only once');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

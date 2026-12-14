@@ -47,6 +47,11 @@ VAR
 	fStopTarget			: LREAL;	// fPosition at the Stop(): a target set after it is kept (F_FocusHoldOnStop, MONETcommon#278)
 	ObFocusUnlock : BOOL;		// whether focus is unlocked (the lock output; only while the drive is powered and holds)
 	fbFocusUnlock		: FB_FocusUnlock;		// drive power first, then the lock, then ptFocusDelay (bFocusUnlocked)
+	fbJogWake			: FB_FocusJogWake;			// unlocks for a jog asked for while locked (#181)
+	fbLocalMove			: FB_FocusLocalMove;		// move to a target written outside automatic (#181)
+	bTargetWritten		: BOOL;						// Position was written since the last cycle
+	bCancelLocalMove	: BOOL;						// Stop() since the last cycle
+	bPositioning		: BOOL;						// automatic positioning, or a local move
 	bHomeDeferred		: BOOL;		// a Home() from _StartHoming that waits for bFocusUnlocked: no homing against the lock
 	powerTimeoutEvent	: FB_EventLog;
 	fbDriveEnable		: FB_FocusDriveEnable;		// the only writer of bEnable in this block (#108, #110, #111, #114)
@@ -125,9 +130,19 @@ END_IF
 fPosition := LIMIT(fMinPosition, fPosition, fMaxPosition);
 
 // a request stored while the focus cannot jog (locked, error, homing, limit) is cleared and does not start it later (#148)
+// a jog on a locked focus (HMI, Visu) unlocks it first (#181)
+fbJogWake(
+	bMovePos	:= bMovePos,
+	bMoveNeg	:= bMoveNeg,
+	bLocked		:= NOT bEnable AND NOT bManualUnlock,
+	bCanWake	:= NOT bError AND NOT bHomeAxis AND NOT fbAxis.HomeActive AND NOT fbAxis.HomePending,
+	bAllowPos	:= NOT IbLimitFar,
+	bAllowNeg	:= NOT IbLimitNear,
+	bCanJog		:= fbAxis.Ready AND bFocusUnlocked AND NOT bError AND NOT bHomeAxis AND NOT fbAxis.HomeActive AND NOT fbAxis.HomePending,
+	bJogging	:= fbJogLatch.bJogging);
 fbJogRequest(
-	bMovePos 	:= bMovePos,
-	bMoveNeg 	:= bMoveNeg,
+	bMovePos 	:= bMovePos AND NOT fbJogWake.bWaking,
+	bMoveNeg 	:= bMoveNeg AND NOT fbJogWake.bWaking,
 	bCanJog 	:= fbAxis.Ready AND bFocusUnlocked AND NOT bError AND NOT bHomeAxis AND NOT fbAxis.HomeActive AND NOT fbAxis.HomePending,
 	bAllowPos 	:= NOT IbLimitFar,
 	bAllowNeg 	:= NOT IbLimitNear);
@@ -141,6 +156,19 @@ END_IF
 // a jog runs until standstill (the inputs are what fbAxis reported in its last call)
 fbJogLatch(bJogCommand := fbJogRequest.bJogPos OR fbJogRequest.bJogNeg, bStandStill := fbAxis.StandStill);
 
+// a target written in manual or off mode (HMI Go) is moved to once (#181); the follower values are those of the last call
+fbLocalMove(
+	bTargetWritten	:= bTargetWritten,
+	bAllowed		:= eTelescopeMode <> E_TelescopeMode.automatic AND NOT bManualUnlock AND fbAxis.calibrated
+						AND NOT bError AND NOT bHomeAxis,
+	bJogging		:= fbJogLatch.bJogging OR fbJogWake.bWaking,
+	bCancel			:= bCancelLocalMove,
+	bSettled		:= fbFollower.bSettled,
+	bMoving			:= fbFollower.bMoving);
+bTargetWritten := FALSE;
+bCancelLocalMove := FALSE;
+bPositioning := eTelescopeMode = E_TelescopeMode.automatic OR fbLocalMove.bActive;
+
 // a new target during a move restarts it, MoveDone, abort, error and stop end it (MONETcommon#122); the inputs are
 // what fbAxis reported in its last call
 fbFollower(
@@ -149,7 +177,7 @@ fbFollower(
 	fTolerance	:= fTolerance,
 	fHoldBand	:= fHoldBand,
 	nMaxRetries	:= nMaxRetries,
-	bActive		:= eTelescopeMode = E_TelescopeMode.automatic AND NOT bManualUnlock AND NOT fbJogLatch.bJogging
+	bActive		:= bPositioning AND NOT bManualUnlock AND NOT fbJogLatch.bJogging AND NOT fbJogWake.bWaking
 					AND fbAxis.calibrated AND NOT bHomeAxis,
 	bReady		:= fbAxis.Ready AND bFocusUnlocked AND bEnable,	// the enable the last fbAxis call got, and not being dropped (#111)
 	bMoveDone	:= fbAxis.MoveDone,
@@ -180,7 +208,7 @@ END_IF
 // outside automatic positioning or while jogging the focus is moved by hand: the target follows it, so the follower
 // does not drive back to the old target when the mode returns to automatic
 IF F_FocusTargetFollowsActual(
-	bAutomatic		:= eTelescopeMode = E_TelescopeMode.automatic,
+	bAutomatic		:= bPositioning,
 	bManualUnlock	:= bManualUnlock,
 	bJogging		:= fbJogLatch.bJogging,
 	bCalibrated		:= fbAxis.calibrated,
@@ -188,8 +216,8 @@ IF F_FocusTargetFollowsActual(
 	fPosition := fActualPosition;
 END_IF
 
-// if we are on automatic mode then position the focus
-IF eTelescopeMode = E_TelescopeMode.automatic AND NOT bManualUnlock THEN
+// if we are on automatic mode (or a local move runs) then position the focus
+IF bPositioning AND NOT bManualUnlock THEN
 	IF fbAxis.calibrated THEN
 		// MoveTo() starts the move, and again when the target changed during the move
 		IF fbFollower.bStartMove THEN
@@ -212,7 +240,8 @@ END_IF
 // The drive is enabled while a move or a homing is wanted and locked, after the brake delay or on a lock request, only
 // when the axis is at rest: nothing else in this block writes bEnable (the pendant and the power-on write Enable).
 fbDriveEnable(
-	bAutomatic	:= eTelescopeMode = E_TelescopeMode.automatic AND NOT bManualUnlock,
+	bAutomatic	:= bPositioning AND NOT bManualUnlock,
+	bOperator	:= NOT bManualUnlock AND (fbJogWake.bWaking OR fbJogWake.bOwnsJog OR fbLocalMove.bActive),
 	bCalibrated	:= fbAxis.calibrated,
 	bError		:= bError,
 	bMoveWanted	:= fbFollower.bNeedEnable OR fbFollower.bMoving OR fbAxis.MovePending,
@@ -537,6 +566,28 @@ METHOD ManualHome : BOOL
 ManualHome := TRUE;]]></ST>
       </Implementation>
     </Method>
+    <Property Name="Position" Id="{029c8b51-4e11-4ce3-8bcd-97d68887f9b6}">
+      <Declaration><![CDATA[// As in FB_BaseAxis; a write is also noted, so a target given outside automatic positioning is moved to (#181).
+PROPERTY Position : LREAL
+]]></Declaration>
+      <Get Name="Get" Id="{8450b59b-c6d5-4c97-b773-6de11c2cfbf3}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[Position := fPosition;]]></ST>
+        </Implementation>
+      </Get>
+      <Set Name="Set" Id="{ba87515f-7225-424c-94ad-7a3474841ef1}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[fPosition := Position;
+bTargetWritten := TRUE;]]></ST>
+        </Implementation>
+      </Set>
+    </Property>
     <Method Name="Stop" Id="{afb66802-078c-4672-893d-9d18ed5b7993}">
       <Declaration><![CDATA[// Stop a running focus move (MC_Stop) and hold the position reached: the target becomes the actual position at
 // StopDone, so the automatic positioning does not restart the move. A new Position afterwards moves again, also one set
@@ -547,6 +598,8 @@ METHOD Stop : BOOL
 ]]></Declaration>
       <Implementation>
         <ST><![CDATA[fbFollower.Stop();
+bTargetWritten := FALSE;
+bCancelLocalMove := TRUE;
 fbAxis.CancelMove();
 bHomeDeferred := FALSE;	// a homing that waits for the unlock does not start after the stop
 bHomeStopped := bHomeStopped OR bHomeAxis OR fbAxis.HomeActive OR fbAxis.HomePending;
