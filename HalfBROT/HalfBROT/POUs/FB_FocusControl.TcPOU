@@ -82,10 +82,17 @@ VAR
 	bPersistWriteFailed		: BOOL;		// last write failed (cleared by the next successful one)
 	sPersistWriteMessage	: STRING(255);
 	persistWriteEvent		: FB_EventLog;
+	bPersistSlow			: BOOL;		// one call: the finished write took longer than tPersistSlow
+	sPersistSlowMessage		: STRING(255);
+	persistSlowEvent		: FB_EventLog;
 END_VAR
 VAR CONSTANT
 	tPersistMinInterval		: TIME := T#60S;	// at most one write per minute
 	tPersistRetryInterval	: TIME := T#10M;	// after a failed write
+	// a write during a power-on has taken more than the default ADS timeout of 5 s (MONET/N, ADS error 1861)
+	tPersistWriteTimeout	: TIME := T#30S;	// ADS timeout of the write
+	tPersistWatchdog		: TIME := T#40S;	// above tPersistWriteTimeout
+	tPersistSlow			: TIME := T#2S;		// a slower write is logged
 	// nErrorID of the power timeout (fbFocusUnlock.bPowerTimeout); not an NC error code, the NC axis itself has no error
 	nPowerTimeoutErrorID	: UDINT := 16#FF01;
 END_VAR
@@ -495,8 +502,9 @@ IF NOT bPersistInit THEN
 	fSavedPosition := fLastPosition;
 END_IF
 
-tonPersistWatchdog(IN := nPersistStep <> 0, PT := T#15S);
+tonPersistWatchdog(IN := nPersistStep <> 0, PT := tPersistWatchdog);
 bFailed := FALSE;
+bPersistSlow := FALSE;
 
 CASE nPersistStep OF
 0:	// idle
@@ -517,7 +525,7 @@ CASE nPersistStep OF
 		NETID := '',
 		PORT := nPersistentAdsPort,
 		START := TRUE,
-		TMOUT := DEFAULT_ADS_TIMEOUT,
+		TMOUT := tPersistWriteTimeout,
 		MODE := E_PersistentMode.SPDM_2PASS);
 	IF fbWritePersistent.ERR THEN
 		sPersistWriteMessage := CONCAT(CONCAT('Focus: writing persistent data failed (ADS error ', UDINT_TO_STRING(fbWritePersistent.ERRID)), ')');
@@ -533,6 +541,10 @@ CASE nPersistStep OF
 
 10:	// finished
 	fbWritePersistent(START := FALSE);
+	IF tonPersistWatchdog.ET > tPersistSlow THEN
+		sPersistSlowMessage := CONCAT(CONCAT('Focus: writing persistent data took ', UDINT_TO_STRING(TIME_TO_UDINT(tonPersistWatchdog.ET) / 1000)), ' s');
+		bPersistSlow := TRUE;
+	END_IF
 	fSavedPosition := fWritePosition;
 	bSaveRequested := FALSE;
 	bPersistWriteFailed := FALSE;
@@ -553,6 +565,13 @@ persistWriteEvent(
 	OnMessage 		:= sPersistWriteMessage,
 	OffMessage 		:= 'Focus: persistent data written again',
 	OffLevel 		:= ADSLOG_MSGTYPE_HINT,
+	Comm 			:= fbComm);
+
+persistSlowEvent(
+	Trigger 		:= bPersistSlow,
+	Level 			:= ADSLOG_MSGTYPE_HINT,
+	FormatString 	:= '%s',
+	OnMessage 		:= sPersistSlowMessage,
 	Comm 			:= fbComm);
 ]]></ST>
       </Implementation>
