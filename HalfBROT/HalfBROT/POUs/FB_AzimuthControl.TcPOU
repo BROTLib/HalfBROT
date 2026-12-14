@@ -18,6 +18,7 @@ END_VAR
 ]]></Declaration>
     <Implementation>
       <ST><![CDATA[_ReadIn();
+_CheckDriveState(sAxis := 'Azimuth');
 (* Azimuth Axis control section
 Power must be on and brake must be open for the axis to operate
 *)

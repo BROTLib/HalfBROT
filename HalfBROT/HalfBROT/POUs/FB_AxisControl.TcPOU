@@ -9,6 +9,7 @@ VAR_INPUT
 	fCalibPosition			: LREAL := 45.0; // position of the calibration cam, used by cam homing (elevation, azimuth): set it per telescope.
 											 // Ignored by the derotator (MC_ForceCalibration, absolute encoder) (#17)
 	tHomeStartTimeout		: TIME := T#30S;	// a homing request that has not started after this long is dropped (#136), T#0S = wait for ever
+	bMonitorDriveState		: BOOL := FALSE;	// TRUE: stIn.nEcState is linked, watch the drive's EtherCAT state (_CheckDriveState)
 END_VAR
 VAR_OUTPUT
 END_VAR
@@ -24,6 +25,10 @@ VAR
 	InDiagnostic	: UDINT;	// diagnostic number
 	InTorque	: INT;		// torque feedback of the drive in 0.1 % (fTorque = InTorque / 10)
 	IbSTO	: BOOL;		// STO state of the drive: linked and shown in the Safety visualisation of MONETS/MONETN, not used by the axis logic
+	InEcState	: UINT;		// EtherCAT state of the drive (InfoData)
+	InEcAddr	: AMSADDR;	// EtherCAT master NetId and slave address of the drive (InfoData)
+	fbDriveState		: FB_EcSlaveStateMonitor;
+	driveStateEvent		: FB_EventLog;
 
 	axisEvent			: FB_EventLog;
 	diagnosticEvent		: FB_EventLog;
@@ -78,7 +83,32 @@ METHOD PROTECTED _ReadIn
         <ST><![CDATA[InDigitalInputs := stIn.nDigitalInputs;
 InDiagnostic := stIn.nDiagnostic;
 InTorque := stIn.nTorque;
-IbSTO := stIn.bSTO;]]></ST>
+IbSTO := stIn.bSTO;
+InEcState := stIn.nEcState;
+InEcAddr := stIn.stEcAddr;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="_CheckDriveState" Id="{0b1385fc-b4c5-48ae-8f2a-9683963c5906}">
+      <Declaration><![CDATA[// EtherCAT state of the drive (stEcState from InfoData), call every cycle right after _ReadIn(). Read only: logs a drive
+// that is not in OP (after fbDriveState.tReportDelay, so a normal start-up is not reported) and its return. Does nothing
+// without bMonitorDriveState. The axis keeps its Enable; the caller refuses a power-on (DriveNotInOp).
+METHOD PROTECTED _CheckDriveState
+VAR_INPUT
+	sAxis				: STRING;	// axis name for the event log
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[fbDriveState(bEnable := bMonitorDriveState, nState := InEcState);
+
+driveStateEvent(
+	Trigger 		:= fbDriveState.bNotInOpReported,
+	Level 			:= ADSLOG_MSGTYPE_ERROR,
+	FormatString 	:= CONCAT(sAxis, ' drive not in EtherCAT OP: %s'),
+	OnMessage 		:= fbDriveState.sStateText,
+	OffMessage 		:= 'back in OP',
+	OffLevel 		:= ADSLOG_MSGTYPE_HINT,
+	Comm 			:= fbComm);
+]]></ST>
       </Implementation>
     </Method>
     <Method Name="_JogRequest" Id="{e0399c0e-93c0-47d6-a46c-a5e54450385f}">
@@ -345,6 +375,94 @@ soeResetEvent(
 	Comm 			:= fbComm);]]></ST>
       </Implementation>
     </Method>
+    <Property Name="DriveMonitored" Id="{f0d6a053-698a-4fad-bfe8-f5238e5f309c}">
+      <Declaration><![CDATA[PROPERTY DriveMonitored : BOOL]]></Declaration>
+      <Get Name="Get" Id="{59fb9522-4a67-4fa3-8adb-fcce90d6dc66}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveMonitored := bMonitorDriveState;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveInOp" Id="{8b43eda2-f32c-4fb7-b518-b1e0eb1073d2}">
+      <Declaration><![CDATA[PROPERTY DriveInOp : BOOL]]></Declaration>
+      <Get Name="Get" Id="{52756534-f75d-4fa4-a9b9-ddc4d01aeb58}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveInOp := fbDriveState.bInOp;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveNotInOp" Id="{71d2c753-da8a-4c9b-a08c-f79db234b7b8}">
+      <Declaration><![CDATA[PROPERTY DriveNotInOp : BOOL]]></Declaration>
+      <Get Name="Get" Id="{2ba563e7-3700-4c00-8de2-0154076971c3}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveNotInOp := fbDriveState.bNotInOp;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveNotInOpReported" Id="{e6fdd33b-bdd2-48f9-a37f-fd6f2713890f}">
+      <Declaration><![CDATA[PROPERTY DriveNotInOpReported : BOOL]]></Declaration>
+      <Get Name="Get" Id="{002092d3-5b1b-40f6-800d-ab69fad15d40}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveNotInOpReported := fbDriveState.bNotInOpReported;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveReachedOp" Id="{3cc5f077-16ef-4dff-8839-57d1eba4a0b0}">
+      <Declaration><![CDATA[PROPERTY DriveReachedOp : BOOL]]></Declaration>
+      <Get Name="Get" Id="{d92be9fb-bb7e-4f11-82e8-dad9ff51d32f}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveReachedOp := fbDriveState.bReachedOp;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveState" Id="{f4d1516e-9552-47d0-8486-d2fc2706837e}">
+      <Declaration><![CDATA[PROPERTY DriveState : UINT]]></Declaration>
+      <Get Name="Get" Id="{eb98ebf7-aa18-4693-be1c-6d0b5eadb638}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveState := InEcState;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveStateText" Id="{3a5dc69e-0207-4f87-b1d3-8cbe35291248}">
+      <Declaration><![CDATA[PROPERTY DriveStateText : STRING(48)]]></Declaration>
+      <Get Name="Get" Id="{7f550d32-dae1-4972-bac4-4f26f9eff734}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveStateText := fbDriveState.sStateText;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
+    <Property Name="DriveAddr" Id="{de5f6d6a-9ede-4690-8feb-0ab1dc831ee4}">
+      <Declaration><![CDATA[PROPERTY DriveAddr : AMSADDR]]></Declaration>
+      <Get Name="Get" Id="{d4c07a53-e4f3-422d-a91a-6d0fa912f9cc}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[DriveAddr := InEcAddr;]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
     <Property Name="isTracking" Id="{d14d4ed7-aa44-40b8-a06b-dbd9bb4bc398}">
       <Declaration><![CDATA[PROPERTY isTracking : BOOL]]></Declaration>
       <Get Name="Get" Id="{d8cce5f4-c21e-4d9a-87e8-69b1f87cb648}">
