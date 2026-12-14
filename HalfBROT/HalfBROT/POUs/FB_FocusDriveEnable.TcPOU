@@ -15,6 +15,7 @@ VAR_INPUT
 	bHomeWanted		: BOOL;		// bHomeAxis OR fbAxis.HomeActive OR fbAxis.HomePending
 	bAtRest			: BOOL;		// fbAxis.StandStill AND NOT fbAxis.Busy, from its last call
 	tBrakeDelay		: TIME;		// ptBrakeDelay
+	bOperator		: BOOL;		// a jog that woke the focus, or a move to a target written outside automatic (HalfBROT#181)
 END_VAR
 VAR_OUTPUT
 	bEnableOn		: BOOL;		// this cycle: bEnable := TRUE
@@ -24,22 +25,28 @@ END_VAR
 VAR
 	tonRest			: TON;		// at rest with nothing wanted (the brake delay)
 	bWanted			: BOOL;
+	bOperatorEnabled	: BOOL;		// enabled for the operator: lock after the brake delay also outside automatic
 END_VAR
 ]]></Declaration>
     <Implementation>
       <ST><![CDATA[// a move or homing in error is not wanted any more: MC blocks in error keep Execute/HomeActive until Reset (#114)
-bWanted := (bMoveWanted OR bHomeWanted) AND NOT bError;
+bWanted := (bMoveWanted OR bHomeWanted OR bOperator) AND NOT bError;
 tonRest(IN := bAtRest AND NOT bWanted, PT := tBrakeDelay);
 IF bWanted THEN
 	bLockPending := FALSE;		// a move or homing takes over; the brake delay locks after it
 END_IF
 
-bEnableOn := bAutomatic AND NOT bError AND bWanted;
+bEnableOn := (bAutomatic OR bOperator) AND bWanted;
+IF bOperator AND bEnableOn THEN
+	bOperatorEnabled := TRUE;
+END_IF
 bEnableOff := NOT bWanted AND (
 		(bLockPending AND (bAtRest OR bError))		// bError: the drive is already off (ObFocusUnlock)
-		OR (bAutomatic AND bCalibrated AND tonRest.Q));
+		OR (bAutomatic AND bCalibrated AND tonRest.Q)
+		OR (bOperatorEnabled AND tonRest.Q));
 IF bEnableOff THEN
 	bLockPending := FALSE;
+	bOperatorEnabled := FALSE;
 END_IF
 ]]></ST>
     </Implementation>
