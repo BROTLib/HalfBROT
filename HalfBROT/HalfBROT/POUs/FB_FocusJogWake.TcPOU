@@ -1,0 +1,53 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusJogWake" Id="{ecd7d437-09c8-4b09-8906-e8113919a7bc}" SpecialFunc="None">
+    <Declaration><![CDATA[// Powers and unlocks a locked focus for a jog that is asked for while it rests (HMI and Visu only write MovePos/MoveNeg,
+// HalfBROT#181). Only a request that rises while the focus is locked and healthy wakes it, and only as long as it is held:
+// a request stored during an error or a homing never starts anything later (#148). While bWaking the caller hides the
+// request from FB_JogRequest, which therefore arms in the first unlocked cycle. Call once per cycle before FB_JogRequest.
+FUNCTION_BLOCK FB_FocusJogWake
+VAR_INPUT
+	bMovePos	: BOOL;		// the stored requests
+	bMoveNeg	: BOOL;
+	bLocked		: BOOL;		// drive not enabled and no manual unlock
+	bCanWake	: BOOL;		// no error, no homing
+	bAllowPos	: BOOL;		// limit free
+	bAllowNeg	: BOOL;
+	bCanJog		: BOOL;		// the bCanJog given to FB_JogRequest (ready and unlocked)
+	bJogging	: BOOL;		// FB_FocusJogLatch.bJogging of the last cycle
+END_VAR
+VAR_OUTPUT
+	bWaking		: BOOL;		// unlock for a jog; hide the request from FB_JogRequest
+	bOwnsJog	: BOOL;		// from the wake until that jog has ended: the drive is locked again afterwards
+END_VAR
+VAR
+	bRequested	: BOOL;		// request of the last cycle
+	bReleaseNext	: BOOL;		// the focus was unlocked in the last cycle
+END_VAR
+VAR_TEMP
+	bRequest	: BOOL;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[// both directions pressed: no jog
+bRequest := (bMovePos AND bAllowPos AND NOT bMoveNeg) OR (bMoveNeg AND bAllowNeg AND NOT bMovePos);
+IF bWaking THEN
+	IF NOT bRequest OR NOT bCanWake OR bReleaseNext THEN
+		bWaking := FALSE;
+		bReleaseNext := FALSE;
+	ELSE
+		// one more hidden cycle once it can jog, so FB_JogRequest arms
+		bReleaseNext := bCanJog;
+	END_IF
+ELSIF bRequest AND NOT bRequested AND bLocked AND bCanWake THEN
+	bWaking := TRUE;
+	bOwnsJog := TRUE;
+	bReleaseNext := FALSE;
+END_IF
+IF NOT bWaking AND NOT bRequest AND NOT bJogging THEN
+	bOwnsJog := FALSE;
+END_IF
+bRequested := bRequest;
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>
