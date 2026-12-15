@@ -8,6 +8,8 @@ STRUCT
 	nDiagnostic	: UDINT;	// diagnostic number
 	nTorque	: INT;	// torque feedback of the drive in 0.1 %
 	bSTO	: BOOL;	// STO state of the drive (shown in the Safety Visu, not used by the axis logic)
+	nEcState	: UINT;		// InfoData^State of the drive (EtherCAT state, 16#0008 = OP), watched with bMonitorDriveState
+	stEcAddr	: AMSADDR;	// InfoData^AdsAddr of the drive: NetId of the EtherCAT master and the slave address (port)
 END_STRUCT
 END_TYPE
 ]]></Declaration>

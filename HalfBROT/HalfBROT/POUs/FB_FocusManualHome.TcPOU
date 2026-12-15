@@ -54,6 +54,34 @@ IF bRunning THEN
 END_IF
 ]]></ST>
     </Implementation>
+    <Method Name="Check" Id="{9f1d6b38-4a7e-4c02-b5d9-e08a3c2f7164}">
+      <Declaration><![CDATA[// The decision of Request without its effects: Accepted if Request would accept now. Same inputs.
+METHOD Check : E_FocusManualHome
+VAR_INPUT
+	bAutomatic		: BOOL;		// automatic positioning is allowed: telescope mode is automatic, or the block allows homing outside it
+	bManualUnlock	: BOOL;
+	bError			: BOOL;
+	bHoming			: BOOL;		// bHomeAxis OR HomeActive OR HomePending
+	bMoving			: BOOL;		// fbAxis.Busy OR the follower is moving
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF NOT bAutomatic THEN
+	Check := E_FocusManualHome.NotAutomatic;
+ELSIF bManualUnlock THEN
+	Check := E_FocusManualHome.ManualUnlock;
+ELSIF bError THEN
+	Check := E_FocusManualHome.AxisError;
+ELSIF bRunning OR bHoming THEN
+	Check := E_FocusManualHome.Homing;
+ELSIF bMoving THEN
+	Check := E_FocusManualHome.Moving;
+ELSE
+	Check := E_FocusManualHome.Accepted;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="Request" Id="{aab99738-82f2-4818-a18c-90a456227694}">
       <Declaration><![CDATA[// Decide a request. Accepted: running, the target is kept for the end, the automatic homing is released again.
 // Calibrated or not (#138): on an uncalibrated axis fPosition is no target (#115), so nothing is restored at the end,
@@ -70,18 +98,8 @@ VAR_INPUT
 END_VAR
 ]]></Declaration>
       <Implementation>
-        <ST><![CDATA[IF NOT bAutomatic THEN
-	Request := E_FocusManualHome.NotAutomatic;
-ELSIF bManualUnlock THEN
-	Request := E_FocusManualHome.ManualUnlock;
-ELSIF bError THEN
-	Request := E_FocusManualHome.AxisError;
-ELSIF bRunning OR bHoming THEN
-	Request := E_FocusManualHome.Homing;
-ELSIF bMoving THEN
-	Request := E_FocusManualHome.Moving;
-ELSE
-	Request := E_FocusManualHome.Accepted;
+        <ST><![CDATA[Request := Check(bAutomatic := bAutomatic, bManualUnlock := bManualUnlock, bError := bError, bHoming := bHoming, bMoving := bMoving);
+IF Request = E_FocusManualHome.Accepted THEN
 	bRunning := TRUE;
 	bActiveSeen := FALSE;
 	bAbortSeen := FALSE;

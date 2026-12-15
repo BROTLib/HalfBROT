@@ -18,6 +18,7 @@ END_VAR
 ]]></Declaration>
     <Implementation>
       <ST><![CDATA[_ReadIn();
+_CheckDriveState(sAxis := 'Azimuth');
 (* Azimuth Axis control section
 Power must be on and brake must be open for the axis to operate
 *)
@@ -35,7 +36,7 @@ bCalibrated := fbAxis.Calibrated;
 // see _HomeRequest (#136): the NC clears Homed (Calibrated) when MC_Home starts and sets it before the homing is done
 IF bHomeAxis THEN
 	fTarget := fCalibPosition;
-	bMoveAxis := FALSE;
+	THIS^.MoveAxis := FALSE;	// also drops a MoveTo() that waits for the calibration: it would start after the homing (#188)
 	bTracking := FALSE;
 END_IF
 
@@ -81,9 +82,7 @@ fbAxis(
 // diagnostic reset of the drive on bSoEReset
 _SoEReset(sAxis := 'Azimuth');
 
-IF fbAxis.MoveDone THEN
-	bMoveAxis := FALSE;
-END_IF
+_MoveRequest();
 
 _HomeRequest(sAxis := 'Azimuth');
 _HomeFailPosition(sAxis := 'Azimuth', fMin := fMinPosition, fMax := fMaxPosition);
