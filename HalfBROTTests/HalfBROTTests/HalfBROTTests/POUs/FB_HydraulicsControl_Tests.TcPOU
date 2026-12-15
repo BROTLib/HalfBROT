@@ -29,6 +29,8 @@ Hydraulics_Watchdog_Is_Error();
 Suction_Without_Feedback_Is_Error();
 Missing_Pressure_Is_Error();
 Main_Pump_Without_Feedback_Is_Error();
+Closed_Brake_Shuts_Hydraulics_Off();
+Attended_Keeps_Hydraulics_On();
 ]]></ST>
     </Implementation>
     <Method Name="Idle_Everything_Off" Id="{ae63437a-f211-52ef-a794-791e9d874db8}">
@@ -883,6 +885,74 @@ CASE nStep OF
 		TEST_FINISHED();
 	ELSIF rig.StepTime(T#13S) THEN
 		Check(FALSE, 'no main pump failure');
+		nStep := 99;
+		TEST_FINISHED();
+	END_IF
+END_CASE
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Closed_Brake_Shuts_Hydraulics_Off" Id="{5ad161ca-8860-4ac6-b492-b95b6cc908db}">
+      <Declaration><![CDATA[// With the brake closed the hydraulics are shut off after tHydraulicsOffDelay (the 300 s of the telescope, shortened).
+METHOD PRIVATE Closed_Brake_Shuts_Hydraulics_Off
+VAR_INST
+	rig		: FB_HydraulicsRig;
+	nStep	: INT;
+	bViol	: BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Closed_Brake_Shuts_Hydraulics_Off');
+sCurrent := 'Closed_Brake_Shuts_Hydraulics_Off: ';
+IF nStep >= 90 THEN
+	RETURN;
+END_IF
+rig.Scan();
+CASE nStep OF
+0:
+	rig.tHydraulicsOffDelay := T#2S;
+	rig.bAttended := FALSE;
+	rig.SetEnable(TRUE);
+	rig.StepStart();
+	nStep := 10;
+10:
+	// the brake stays closed (no request): the delay of 2 s has long passed after 4 s
+	IF rig.StepTime(T#4S) THEN
+		Check(NOT rig.fb.Enable, 'the hydraulics are shut off after the delay');
+		nStep := 99;
+		TEST_FINISHED();
+	END_IF
+END_CASE
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Attended_Keeps_Hydraulics_On" Id="{5b4f7549-f068-4521-b424-4ee93079f2e3}">
+      <Declaration><![CDATA[// bAttended (cabinet key on Local): the same closed brake does not shut the hydraulics off.
+METHOD PRIVATE Attended_Keeps_Hydraulics_On
+VAR_INST
+	rig		: FB_HydraulicsRig;
+	nStep	: INT;
+	bViol	: BOOL;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Attended_Keeps_Hydraulics_On');
+sCurrent := 'Attended_Keeps_Hydraulics_On: ';
+IF nStep >= 90 THEN
+	RETURN;
+END_IF
+rig.Scan();
+CASE nStep OF
+0:
+	rig.tHydraulicsOffDelay := T#2S;
+	rig.bAttended := TRUE;
+	rig.SetEnable(TRUE);
+	rig.StepStart();
+	nStep := 10;
+10:
+	// the brake stays closed (no request): the delay of 2 s has long passed after 4 s
+	IF rig.StepTime(T#4S) THEN
+		Check(rig.fb.Enable, 'the hydraulics stay on, an operator is at the cabinet');
 		nStep := 99;
 		TEST_FINISHED();
 	END_IF
