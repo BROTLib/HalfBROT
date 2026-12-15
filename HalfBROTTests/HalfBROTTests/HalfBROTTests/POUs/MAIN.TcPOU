@@ -11,6 +11,7 @@ VAR
 	fbBrakeCloseHoldTests	: FB_BrakeCloseHold_Tests;	// MONETcommon#277
 	fbFocusHoldOnStopTests	: F_FocusHoldOnStop_Tests;	// MONETcommon#278
 	fbFocusLocalTests	: FB_FocusLocal_Tests;		// HalfBROT#181
+	fbAxisControlTests	: FB_AxisControl_Tests;		// HalfBROT#188
 END_VAR
 ]]></Declaration>
     <Implementation>
