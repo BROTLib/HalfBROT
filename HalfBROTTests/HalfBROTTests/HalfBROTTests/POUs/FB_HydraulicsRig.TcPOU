@@ -20,6 +20,8 @@ VAR_INPUT
 	tHydraulicsWatchdog	: TIME := T#140S;
 	tSuctionWatchdog	: TIME := T#15S;
 	tPressureWatchdog	: TIME := T#30S;
+	bAttended			: BOOL;
+	tHydraulicsOffDelay	: TIME := T#300S;
 END_VAR
 VAR
 	fbComm		: FB_NullComm;
@@ -54,7 +56,7 @@ IF bManual THEN
 	fb.ManualBrake(bSwitch := bSwitch);
 END_IF
 fb(stIn := stIn, bBrakeClearing := bClearing, bAzimuthLimitSwitch := bAzLimit, tHydraulicsWatchdog := tHydraulicsWatchdog,
-	tSuctionWatchdog := tSuctionWatchdog, tPressureWatchdog := tPressureWatchdog, tPumpResetPulse := T#0S, stOut := stOut);
+	tSuctionWatchdog := tSuctionWatchdog, tPressureWatchdog := tPressureWatchdog, bAttended := bAttended, tHydraulicsOffDelay := tHydraulicsOffDelay, tPumpResetPulse := T#0S, stOut := stOut);
 tonStep(IN := TRUE, PT := T#1H);
 ]]></ST>
       </Implementation>

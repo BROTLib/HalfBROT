@@ -18,6 +18,8 @@ VAR_INPUT
 	tPressureWatchdog	: TIME := T#30S;	// main pump enabled this long without the oil pressure = bPressureFailure (a parameter so tests can shorten it)
 	nMinValidPanLevel	: INT := -32768;	// raw oil level below this is a sensor fault (wire break); the default accepts every value, no guard (MONETS#32)
 	nMaxValidPanLevel	: INT := 32767;		// raw oil level above this is a sensor fault (over-range); the default accepts every value, no guard
+	bAttended			: BOOL;				// an operator is at the cabinet (key on Local): the hydraulics are not shut off after the brake stayed closed
+	tHydraulicsOffDelay	: TIME := T#300S;	// brake closed this long with the hydraulics on = off, unless bAttended (a parameter so tests can shorten it)
 	tPumpResetPulse		: TIME := T#1S;		// length of the reset pulse for the pump starters, also sent once before the first pump start after a PLC start and after a main pump failure; T#0S = old behaviour, reset outputs follow bReset (#120)
 END_VAR
 VAR_IN_OUT
@@ -276,8 +278,9 @@ IF bBrakeClosed THEN
 	bCloseBrake := FALSE;
 END_IF
 
-// turn off the hydraulics if the brake is closed and the pump is still running
-tonHydraulicsOffTimer(IN := bBrakeClosed AND bEnable );
+// turn off the hydraulics if the brake is closed and the pump is still running; not while an operator is at the cabinet
+// (key on Local): a derotator or focus session never opens the brake and would lose manual mode after the delay
+tonHydraulicsOffTimer(IN := bBrakeClosed AND bEnable AND NOT bAttended, PT := tHydraulicsOffDelay);
 IF tonHydraulicsOffTimer.Q THEN
 	bEnable := FALSE;
 END_IF
