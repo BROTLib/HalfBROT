@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_AxisRig" Id="{c0871f2a-f40a-4712-84f0-1866d67de4ae}" SpecialFunc="None">
+    <Declaration><![CDATA[// The command side of HalfBROT.FB_AxisControl without an NC axis (#188): the real property setters and the real _MoveRequest() run,
+// fbAxis(...) is never called. fbAxis.MovePending then shows whether a MoveTo() waits, fbAxis.StopCommand.Pending whether a stop was sent.
+FUNCTION_BLOCK FB_AxisRig EXTENDS HalfBROT.FB_AxisControl
+VAR_INPUT
+	bSimMoveDone	: BOOL;		// MoveDone of fbAxis in this cycle
+	bSimError		: BOOL;		// the axis error
+END_VAR
+VAR
+	pDone			: POINTER TO BOOL;	// the outputs of fbAxis are not writable from outside
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[pDone := ADR(fbAxis.MoveDone);
+pDone^ := bSimMoveDone;
+bError := bSimError;
+_MoveRequest();
+]]></ST>
+    </Implementation>
+    <Method Name="_StartHoming" Id="{0f035207-75f7-4e5a-ba53-db8773c3f637}">
+      <Declaration><![CDATA[METHOD _StartHoming : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="MoveWaits" Id="{9c71bc9c-1314-4783-b29c-3bd56a3b91c0}">
+      <Declaration><![CDATA[// a MoveTo() waits to start
+METHOD MoveWaits : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[MoveWaits := fbAxis.MovePending;
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="StopSent" Id="{534ac07a-cfe9-4d03-8337-4e3ecbb94696}">
+      <Declaration><![CDATA[// fbAxis.Stop() was called
+METHOD StopSent : BOOL
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[StopSent := fbAxis.StopCommand.Pending;
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

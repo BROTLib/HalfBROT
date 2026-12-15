@@ -1,0 +1,201 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_AxisControl_Tests" Id="{c1c4847b-013f-4fb5-abba-5d260de416a1}" SpecialFunc="None">
+    <Declaration><![CDATA[// The move request (MoveAxis) of HalfBROT.FB_AxisControl (#188): a stop, an error, a reset and MoveDone end it and leave no waiting
+// MoveTo(). On FB_AxisRig, so not covered: that the three axis blocks call _MoveRequest() and clear through the property while homing.
+FUNCTION_BLOCK FB_AxisControl_Tests EXTENDS FB_TestBase
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Stop_During_Move_Clears_The_Request();
+Go_After_Stop_Is_A_New_Request();
+Go_While_The_Stop_Level_Is_On_Is_Kept();
+Stop_Then_Jog_Leaves_No_Request();
+Error_Clears_And_Go_Works_After_It();
+Reset_Clears_The_Request();
+MoveDone_Clears_The_Request();
+Move_FALSE_Drops_A_Waiting_Move();
+]]></ST>
+    </Implementation>
+    <Method Name="Stop_During_Move_Clears_The_Request" Id="{cff4b19c-8723-445c-bf2e-2707c22d8300}">
+      <Declaration><![CDATA[// A stop ends the request in the same cycle; a stopped move never reports MoveDone.
+METHOD PRIVATE Stop_During_Move_Clears_The_Request
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Stop_During_Move_Clears_The_Request');
+sCurrent := 'Stop_During_Move_Clears_The_Request: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.StopAxis := TRUE;
+Check(rig.StopSent(), 'the stop is sent');
+Check(NOT rig.MoveAxis, 'request cleared by the stop');
+Check(NOT rig.MoveWaits(), 'no move waits');
+rig();
+Check(NOT rig.MoveAxis, 'still cleared in the next cycle');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Go_After_Stop_Is_A_New_Request" Id="{c73be961-ca95-487d-a941-f442b59aae36}">
+      <Declaration><![CDATA[// The next Go after a stop reaches fbAxis (it was refused until the axis was reset).
+METHOD PRIVATE Go_After_Stop_Is_A_New_Request
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Go_After_Stop_Is_A_New_Request');
+sCurrent := 'Go_After_Stop_Is_A_New_Request: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.StopAxis := TRUE;
+rig();
+rig.StopAxis := FALSE;	// StopDone
+Check(NOT rig.MoveAxis, 'free for a new move');
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the new move is requested');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Go_While_The_Stop_Level_Is_On_Is_Kept" Id="{88d7d10a-c26a-4cfc-8ae3-98e0f44418b9}">
+      <Declaration><![CDATA[// A Go during the stop is a new command: writing the StopAxis level again is no edge and does not drop it.
+METHOD PRIVATE Go_While_The_Stop_Level_Is_On_Is_Kept
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Go_While_The_Stop_Level_Is_On_Is_Kept');
+sCurrent := 'Go_While_The_Stop_Level_Is_On_Is_Kept: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.StopAxis := TRUE;
+rig.MoveAxis := TRUE;
+rig.StopAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the new move stays requested');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Stop_Then_Jog_Leaves_No_Request" Id="{60e9bebe-7def-4d25-857b-c239176808dd}">
+      <Declaration><![CDATA[// The sequence seen on MONET/N on 2026-12-14: Go, Stop, jog.
+METHOD PRIVATE Stop_Then_Jog_Leaves_No_Request
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Stop_Then_Jog_Leaves_No_Request');
+sCurrent := 'Stop_Then_Jog_Leaves_No_Request: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.StopAxis := TRUE;
+rig();
+rig.StopAxis := FALSE;
+rig.MoveNeg := TRUE;
+rig();
+rig.MoveNeg := FALSE;
+rig();
+Check(NOT rig.MoveAxis, 'no request left after the jog');
+Check(NOT rig.MoveWaits(), 'no move waits');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Error_Clears_And_Go_Works_After_It" Id="{886acc80-e43e-4b01-9a60-44174d03b85c}">
+      <Declaration><![CDATA[// An axis error ends the request; nothing comes back when the error is gone.
+METHOD PRIVATE Error_Clears_And_Go_Works_After_It
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Error_Clears_And_Go_Works_After_It');
+sCurrent := 'Error_Clears_And_Go_Works_After_It: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig(bSimError := TRUE);
+Check(NOT rig.MoveAxis, 'request cleared by the error');
+Check(NOT rig.MoveWaits(), 'the waiting move is dropped');
+rig(bSimError := FALSE);
+Check(NOT rig.MoveAxis AND NOT rig.MoveWaits(), 'nothing comes back after the error');
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'a new move is requested');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reset_Clears_The_Request" Id="{8c11e593-ae0f-4bd6-8ae7-dcf53ec1241e}">
+      <Declaration><![CDATA[// An axis reset frees the axis.
+METHOD PRIVATE Reset_Clears_The_Request
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Reset_Clears_The_Request');
+sCurrent := 'Reset_Clears_The_Request: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.Reset();
+rig();
+Check(NOT rig.MoveAxis, 'request cleared by the reset');
+Check(NOT rig.MoveWaits(), 'the waiting move is dropped');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="MoveDone_Clears_The_Request" Id="{f06af11b-a574-4349-a372-fabe3aa7073f}">
+      <Declaration><![CDATA[// The normal end of a move.
+METHOD PRIVATE MoveDone_Clears_The_Request
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('MoveDone_Clears_The_Request');
+sCurrent := 'MoveDone_Clears_The_Request: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig(bSimMoveDone := TRUE);
+Check(NOT rig.MoveAxis, 'request cleared by MoveDone');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Move_FALSE_Drops_A_Waiting_Move" Id="{626ffacc-4b0c-4ecd-9713-ac369bec8b24}">
+      <Declaration><![CDATA[// What the homing branch of the axis blocks does: the waiting MoveTo() is dropped with the level.
+METHOD PRIVATE Move_FALSE_Drops_A_Waiting_Move
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Move_FALSE_Drops_A_Waiting_Move');
+sCurrent := 'Move_FALSE_Drops_A_Waiting_Move: ';
+rig.MoveAxis := TRUE;
+rig();
+Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
+rig.MoveAxis := FALSE;
+Check(NOT rig.MoveWaits(), 'the waiting move is dropped');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

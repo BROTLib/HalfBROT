@@ -148,6 +148,20 @@ homeFailedEvent(
 ]]></ST>
       </Implementation>
     </Method>
+    <Method Name="_MoveRequest" Id="{a1cfa431-e4cf-49e5-9ec2-a58a5a28c418}">
+      <Declaration><![CDATA[// End of the move request bMoveAxis (#188), call every cycle right after fbAxis(...): the move is done, or an error or a reset
+// ended it. Through the property, so that a MoveTo() that still waits is dropped too. A stop clears the request in the StopAxis
+// setter. NOT on any other abort (jog, power loss): the goto and slew of FB_MonetTelescopeControl take a cleared request as an
+// arrival, and its other sequences would request the move again.
+METHOD PROTECTED _MoveRequest
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF fbAxis.MoveDone OR bReset OR bError THEN
+	THIS^.MoveAxis := FALSE;
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="_HomeFailPosition" Id="{6842cbf3-4f46-439e-85a4-bb18fb86d805}">
       <Declaration><![CDATA[// Position after a failed homing (#147), call every cycle right after _HomeRequest. A cam homing that fails or is stopped
 // leaves the NC's virtual position (about -1e10) and the software limits refuse every jog (0x4460). The travel since the
@@ -372,7 +386,7 @@ END_VAR
 ]]></Declaration>
         <Implementation>
           <ST><![CDATA[// FALSE -> TRUE starts a move to fPosition (fbAxis.MoveTo(), BROTLib #63); FALSE drops a move that has not started.
-// bMoveAxis stays the level the telescopes see; the axis block clears it on MoveDone.
+// bMoveAxis stays the level the telescopes see; it is cleared on MoveDone, error and reset (_MoveRequest), by a stop and by homing.
 IF MoveAxis AND NOT bMoveAxis THEN
 	fbAxis.MoveTo();
 ELSIF NOT MoveAxis THEN
@@ -420,8 +434,11 @@ END_VAR
 ]]></Declaration>
         <Implementation>
           <ST><![CDATA[// FALSE -> TRUE stops the axis (fbAxis.Stop(), BROTLib #63); the axis block clears bStopAxis on StopDone.
+// The stop also ends the move request (#188): a stopped move reports CommandAborted, never MoveDone. fbAxis.Stop() has
+// already dropped a MoveTo() that waits. Only on the edge, i.e. when a stop is really sent.
 IF StopAxis AND NOT bStopAxis THEN
 	fbAxis.Stop();
+	bMoveAxis := FALSE;
 END_IF
 bStopAxis := StopAxis;]]></ST>
         </Implementation>
