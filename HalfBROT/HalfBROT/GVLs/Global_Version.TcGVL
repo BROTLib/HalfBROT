@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
   <GVL Name="Global_Version" Id="{6f45e4f1-e21a-4d69-b70c-b9b602163ca6}">
     <Declaration><![CDATA[{attribute 'qualified_only'}
@@ -9,11 +9,11 @@ VAR_GLOBAL CONSTANT
 	// Kept in sync with <ProjectVersion> in HalfBROT.plcproj at release time.
 	stLibVersion_HalfBROT : ST_LibVersion := (
 		iMajor := 0,
-		iMinor := 18,
+		iMinor := 19,
 		iBuild := 0,
 		iRevision := 0,
 		nFlags := 1,
-		sVersion := '0.18.0'
+		sVersion := '0.19.0'
 	);
 END_VAR]]></Declaration>
   </GVL>

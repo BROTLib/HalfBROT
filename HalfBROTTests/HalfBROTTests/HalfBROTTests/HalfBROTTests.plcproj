@@ -67,6 +67,9 @@
     <Compile Include="POUs\F_FocusHoldOnStop_Tests.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\FB_FocusHome_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_FocusLocal_Tests.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -89,7 +92,7 @@
       <Namespace>HalfBROT</Namespace>
     </PlaceholderReference>
     <PlaceholderReference Include="BROTLib">
-      <DefaultResolution>BROTLib, 0.33.0 (BROT)</DefaultResolution>
+      <DefaultResolution>BROTLib, 0.34.0 (BROT)</DefaultResolution>
       <Namespace>BROTLib</Namespace>
     </PlaceholderReference>
     <PlaceholderReference Include="Tc2_Math">

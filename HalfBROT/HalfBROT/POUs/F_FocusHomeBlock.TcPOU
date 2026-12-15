@@ -1,0 +1,27 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="F_FocusHomeBlock" Id="{3e9a4c71-b2d8-4f60-85a3-1c7d0e6f9b24}" SpecialFunc="None">
+    <Declaration><![CDATA[// The answer of a manual re-home decision (FB_FocusManualHome) as the reason of I_Focus.HomeBlock, which the HMI gateway
+// turns into its result.
+FUNCTION F_FocusHomeBlock : BROTLib.E_FocusHomeBlock
+VAR_INPUT
+	eDecision	: E_FocusManualHome;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[CASE eDecision OF
+	E_FocusManualHome.NotAutomatic:
+		F_FocusHomeBlock := BROTLib.E_FocusHomeBlock.mode;
+	E_FocusManualHome.ManualUnlock:
+		F_FocusHomeBlock := BROTLib.E_FocusHomeBlock.manual_unlock;
+	E_FocusManualHome.AxisError:
+		F_FocusHomeBlock := BROTLib.E_FocusHomeBlock.axis_error;
+	E_FocusManualHome.Homing, E_FocusManualHome.Moving:
+		F_FocusHomeBlock := BROTLib.E_FocusHomeBlock.busy;
+ELSE
+	F_FocusHomeBlock := BROTLib.E_FocusHomeBlock.none;	// Accepted, and NotCalibrated which is no longer returned
+END_CASE
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

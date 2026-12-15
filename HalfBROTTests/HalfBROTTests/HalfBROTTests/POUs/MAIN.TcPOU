@@ -12,6 +12,7 @@ VAR
 	fbFocusHoldOnStopTests	: F_FocusHoldOnStop_Tests;	// MONETcommon#278
 	fbFocusLocalTests	: FB_FocusLocal_Tests;		// HalfBROT#181
 	fbAxisControlTests	: FB_AxisControl_Tests;		// HalfBROT#188
+	fbFocusHomeTests	: FB_FocusHome_Tests;		// focus Home button
 END_VAR
 ]]></Declaration>
     <Implementation>

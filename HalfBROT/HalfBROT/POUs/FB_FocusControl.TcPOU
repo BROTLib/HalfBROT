@@ -26,6 +26,12 @@ VAR_INPUT
 	// ADS port of the PLC runtime whose persistent data are written (#8), 851 = first PLC runtime
 	nPersistentAdsPort		: UINT := 851;
 
+	// a manual re-home (ManualHome) is also accepted outside automatic mode, i.e. with the cabinet key on Local (the HMI,
+	// where the telescope mode is manual or off). The drive is then enabled for the homing like for a jog (FB_FocusDriveEnable
+	// bOperator). FALSE (default): automatic only, as before. The pendant is not asked here: the HMI gateway refuses motion
+	// while it is active.
+	bHomeOutsideAutomatic	: BOOL := FALSE;
+
 END_VAR
 VAR_IN_OUT
 	stOut			: ST_FocusOut;	// process outputs, linked in the application (#30)
@@ -248,7 +254,8 @@ END_IF
 // when the axis is at rest: nothing else in this block writes bEnable (the pendant and the power-on write Enable).
 fbDriveEnable(
 	bAutomatic	:= bPositioning AND NOT bManualUnlock,
-	bOperator	:= NOT bManualUnlock AND (fbJogWake.bWaking OR fbJogWake.bOwnsJog OR fbLocalMove.bActive),
+	bOperator	:= NOT bManualUnlock AND (fbJogWake.bWaking OR fbJogWake.bOwnsJog OR fbLocalMove.bActive
+					OR (bHomeOutsideAutomatic AND fbManualHome.bRunning)),
 	bCalibrated	:= fbAxis.calibrated,
 	bError		:= bError,
 	bMoveWanted	:= fbFollower.bNeedEnable OR fbFollower.bMoving OR fbAxis.MovePending,
@@ -302,7 +309,7 @@ END_IF
 IF bManualHome THEN
 	bManualHome := FALSE;
 	eManualHome := fbManualHome.Request(
-		bAutomatic		:= eTelescopeMode = E_TelescopeMode.automatic,
+		bAutomatic		:= eTelescopeMode = E_TelescopeMode.automatic OR bHomeOutsideAutomatic,
 		bManualUnlock	:= bManualUnlock,
 		bError			:= bError,
 		bCalibrated		:= fbAxis.calibrated,
@@ -580,13 +587,47 @@ persistSlowEvent(
     </Method>
     <Method Name="ManualHome" Id="{53fb6dbe-8a2e-46a5-8655-6c86c7bb7980}">
       <Declaration><![CDATA[// Request a manual re-home on the cam, calibrated or not (HalfBROT#138). The result of the request is eManualHome.
+// Refused at once (FALSE, nothing requested) when HomeBlock says so; else the block decides again and starts it in its next cycle.
 METHOD ManualHome : BOOL
 ]]></Declaration>
       <Implementation>
-        <ST><![CDATA[bManualHome := TRUE;
-ManualHome := TRUE;]]></ST>
+        <ST><![CDATA[IF HomeBlock = BROTLib.E_FocusHomeBlock.none THEN
+	bManualHome := TRUE;
+	ManualHome := TRUE;
+ELSE
+	// the cycle that handles bManualHome logs a rejection; a refusal here never reaches it, so it is told here
+	eManualHome := _ManualHomeDecision();
+	ADSLOGSTR(ADSLOG_MSGTYPE_WARN OR ADSLOG_MSGTYPE_LOG, 'Focus: manual re-home rejected (reason %s)',
+		INT_TO_STRING(TO_INT(eManualHome)));
+END_IF]]></ST>
       </Implementation>
     </Method>
+    <Method Name="_ManualHomeDecision" Id="{2b7e4d09-8c15-4f3a-a6e0-d41c9f5b8a72}">
+      <Declaration><![CDATA[// What a ManualHome would be answered now, without any effect (the decision of FB_FocusManualHome.Request).
+METHOD PRIVATE _ManualHomeDecision : E_FocusManualHome
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[_ManualHomeDecision := fbManualHome.Check(
+	bAutomatic		:= eTelescopeMode = E_TelescopeMode.automatic OR bHomeOutsideAutomatic,
+	bManualUnlock	:= bManualUnlock,
+	bError			:= bError,
+	bHoming			:= bHomeAxis OR fbAxis.HomeActive OR fbAxis.HomePending OR bHomeDeferred OR bManualHome,
+	bMoving			:= fbAxis.Busy OR fbFollower.bMoving);
+]]></ST>
+      </Implementation>
+    </Method>
+    <Property Name="HomeBlock" Id="{e7a2c915-3b60-4d8e-9f41-0a5c8d1b6e37}">
+      <Declaration><![CDATA[// Why ManualHome would be refused right now, none if it would be accepted. No side effect (I_Focus).
+PROPERTY PUBLIC HomeBlock : BROTLib.E_FocusHomeBlock]]></Declaration>
+      <Get Name="Get" Id="{6d3f0b8a-c4e1-4a97-b2d5-9e8a1f7c3b60}">
+        <Declaration><![CDATA[VAR
+END_VAR
+]]></Declaration>
+        <Implementation>
+          <ST><![CDATA[HomeBlock := F_FocusHomeBlock(eDecision := _ManualHomeDecision());]]></ST>
+        </Implementation>
+      </Get>
+    </Property>
     <Property Name="Position" Id="{029c8b51-4e11-4ce3-8bcd-97d68887f9b6}">
       <Declaration><![CDATA[// As in FB_BaseAxis; a write is also noted, so a target given outside automatic positioning is moved to (#181).
 PROPERTY Position : LREAL

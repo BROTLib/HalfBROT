@@ -1,0 +1,87 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusHome_Tests" Id="{a41c8e3d-6b72-4d09-9f15-c3e07b2d5a86}" SpecialFunc="None">
+    <Declaration><![CDATA[// The homing run of the focus from the HMI: the side-effect free decision (FB_FocusManualHome.Check, I_Focus.HomeBlock via
+// F_FocusHomeBlock) and the drive enable of a homing outside automatic mode. Pure logic, no NC axis.
+FUNCTION_BLOCK FB_FocusHome_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Check_Has_No_Effect_And_Agrees_With_Request();
+Check_Reasons_In_Order();
+Decision_Maps_To_The_Gateway_Reason();
+Homing_Outside_Automatic_Enables_Through_The_Operator();
+]]></ST>
+    </Implementation>
+    <Method Name="Check_Has_No_Effect_And_Agrees_With_Request" Id="{b5d27f90-1c3e-4a68-8e4b-72a9d0c61f35}">
+      <Declaration><![CDATA[METHOD PRIVATE Check_Has_No_Effect_And_Agrees_With_Request
+VAR
+	fb	: HalfBROT.FB_FocusManualHome;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Check_Has_No_Effect_And_Agrees_With_Request');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bHoming := FALSE, bMoving := FALSE) = HalfBROT.E_FocusManualHome.Accepted, Message := 'idle: accepted');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bHoming := FALSE, bMoving := FALSE) = HalfBROT.E_FocusManualHome.Accepted, Message := 'asking again changes nothing');
+AssertFalse(Condition := fb.bRunning, Message := 'Check starts nothing');
+AssertTrue(Condition := fb.Request(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bCalibrated := TRUE, bHoming := FALSE, bMoving := FALSE, fTarget := 50.0) = HalfBROT.E_FocusManualHome.Accepted, Message := 'Request accepts the same');
+AssertTrue(Condition := fb.bRunning, Message := 'Request starts it');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bHoming := FALSE, bMoving := FALSE) = HalfBROT.E_FocusManualHome.Homing, Message := 'running: busy');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Check_Reasons_In_Order" Id="{c6e38a01-2d4f-4b79-9a5c-83bae1d72046}">
+      <Declaration><![CDATA[METHOD PRIVATE Check_Reasons_In_Order
+VAR
+	fb	: HalfBROT.FB_FocusManualHome;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Check_Reasons_In_Order');
+AssertTrue(Condition := fb.Check(bAutomatic := FALSE, bManualUnlock := TRUE, bError := TRUE, bHoming := TRUE, bMoving := TRUE) = HalfBROT.E_FocusManualHome.NotAutomatic, Message := 'mode first');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := TRUE, bError := TRUE, bHoming := TRUE, bMoving := TRUE) = HalfBROT.E_FocusManualHome.ManualUnlock, Message := 'then manual unlock');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := TRUE, bHoming := TRUE, bMoving := TRUE) = HalfBROT.E_FocusManualHome.AxisError, Message := 'then error');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bHoming := TRUE, bMoving := TRUE) = HalfBROT.E_FocusManualHome.Homing, Message := 'then homing');
+AssertTrue(Condition := fb.Check(bAutomatic := TRUE, bManualUnlock := FALSE, bError := FALSE, bHoming := FALSE, bMoving := TRUE) = HalfBROT.E_FocusManualHome.Moving, Message := 'then moving');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Decision_Maps_To_The_Gateway_Reason" Id="{d7f49b12-3e50-4c8a-ab6d-94cbf2e83157}">
+      <Declaration><![CDATA[METHOD PRIVATE Decision_Maps_To_The_Gateway_Reason
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Decision_Maps_To_The_Gateway_Reason');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.Accepted) = BROTLib.E_FocusHomeBlock.none, Message := 'accepted');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.NotAutomatic) = BROTLib.E_FocusHomeBlock.mode, Message := 'mode');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.ManualUnlock) = BROTLib.E_FocusHomeBlock.manual_unlock, Message := 'manual unlock');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.AxisError) = BROTLib.E_FocusHomeBlock.axis_error, Message := 'axis error');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.Homing) = BROTLib.E_FocusHomeBlock.busy, Message := 'homing');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.Moving) = BROTLib.E_FocusHomeBlock.busy, Message := 'moving');
+AssertTrue(Condition := HalfBROT.F_FocusHomeBlock(HalfBROT.E_FocusManualHome.NotCalibrated) = BROTLib.E_FocusHomeBlock.none, Message := 'no longer returned');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Homing_Outside_Automatic_Enables_Through_The_Operator" Id="{e8a05c23-4f61-4d9b-bc7e-a5dc03f94268}">
+      <Declaration><![CDATA[METHOD PRIVATE Homing_Outside_Automatic_Enables_Through_The_Operator
+VAR
+	fb	: HalfBROT.FB_FocusDriveEnable;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Homing_Outside_Automatic_Enables_Through_The_Operator');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := TRUE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := FALSE);
+AssertFalse(Condition := fb.bEnableOn, Message := 'a homing alone does not enable outside automatic');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := TRUE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := TRUE);
+AssertTrue(Condition := fb.bEnableOn, Message := 'a homing the operator asked for does');
+fb(bAutomatic := FALSE, bCalibrated := TRUE, bError := FALSE, bMoveWanted := FALSE, bHomeWanted := FALSE, bAtRest := TRUE, tBrakeDelay := T#0S, bOperator := FALSE);
+AssertTrue(Condition := fb.bEnableOff, Message := 'locks after the homing');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>
