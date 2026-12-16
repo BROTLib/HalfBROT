@@ -137,9 +137,9 @@ IF NOT bAt_Most_Once_Per_Interval THEN
 	FOR i := 1 TO 3 DO
 		fbRate(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
 	END_FOR
-	FOR i := 1 TO 3 DO
-		fbRate(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
-	END_FOR
+	// one call: the request restarts the interval, and the longer time set below applies from its start (a TON that has
+	// already elapsed stays elapsed when its time is raised)
+	fbRate(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
 	AssertEquals_UDINT(Expected := 1, Actual := writerRate.nRequests, Message := 'first');
 	fbRate.tMinInterval := T#1H;
 	FOR i := 1 TO 3 DO
