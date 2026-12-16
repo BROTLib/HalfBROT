@@ -140,6 +140,9 @@
     <Compile Include="POUs\FB_FocusJogLatch.TcPOU">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\FB_FocusPositionSave.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_FocusManualHome.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -198,7 +201,7 @@
   </ItemGroup>
   <ItemGroup>
     <PlaceholderReference Include="BROTLib">
-      <DefaultResolution>BROTLib, 0.37.0 (BROT)</DefaultResolution>
+      <DefaultResolution>BROTLib, 0.38.0 (BROT)</DefaultResolution>
       <Namespace>BROTLib</Namespace>
     </PlaceholderReference>
     <PlaceholderReference Include="System_VisuElemEventTable">

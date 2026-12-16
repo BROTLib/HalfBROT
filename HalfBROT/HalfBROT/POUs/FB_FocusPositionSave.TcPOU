@@ -1,0 +1,47 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusPositionSave" Id="{d0920d98-d0b3-4855-8b36-fcaae579d6bb}" SpecialFunc="None">
+    <Declaration><![CDATA[// When the focus asks for its stored position (FB_FocusControl.fLastPosition, persistent) to be written to disk (#8):
+// persistent data are otherwise only written on a controlled TwinCAT shutdown, so after an unclean power-off the position
+// would be many moves old and MC_Direct would calibrate the incremental encoder to it. The writing itself, its retries
+// and its log lines are the shared writer's (BROTLib.I_PersistentWriter).
+// A change is remembered until the write was asked for, even if the position returns to the old value: another user of
+// the writer may have stored the value in between. Asked at rest only, at most once per tMinInterval, the first time
+// tMinInterval after the start. The position of the first cycle counts as stored. Call it once per cycle.
+FUNCTION_BLOCK FB_FocusPositionSave
+VAR_INPUT
+	ipWriter		: BROTLib.I_PersistentWriter;	// 0 = nothing is asked for, a change is kept
+	fPosition		: LREAL;					// the stored position, -1 = none
+	fTolerance		: LREAL := 0.005;			// a smaller change does not matter; between valid and -1 always does
+	bAtRest			: BOOL;						// brake locked, no homing, axis not busy
+	bHomed			: BOOL;						// a homing has finished: ask once even without a change
+	tMinInterval	: TIME := T#60S;
+END_VAR
+VAR
+	bInit			: BOOL;
+	bChanged		: BOOL;		// changed or homed since the last request
+	fAskedPosition	: LREAL;	// fPosition at the last request (at the start: as restored)
+	tonInterval		: TON;		// since the last request
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT bInit THEN
+	bInit := TRUE;
+	fAskedPosition := fPosition;	// restoring it is no change
+END_IF
+
+bChanged := bChanged OR bHomed
+	OR ABS(fPosition - fAskedPosition) > fTolerance
+	OR ((fPosition > 0.0) <> (fAskedPosition > 0.0));
+
+tonInterval(IN := TRUE, PT := tMinInterval);
+IF bChanged AND bAtRest AND tonInterval.Q AND ipWriter <> 0 THEN
+	ipWriter.Request();
+	fAskedPosition := fPosition;
+	bChanged := FALSE;
+	tonInterval(IN := FALSE);
+END_IF
+]]></ST>
+    </Implementation>
+  </POU>
+</TcPlcObject>

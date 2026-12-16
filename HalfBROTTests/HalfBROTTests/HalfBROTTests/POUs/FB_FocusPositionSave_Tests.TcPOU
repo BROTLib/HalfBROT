@@ -1,0 +1,280 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.15">
+  <POU Name="FB_FocusPositionSave_Tests" Id="{804a6284-1524-45a2-99e1-1a68d7307666}" SpecialFunc="None">
+    <Declaration><![CDATA[// HalfBROT.FB_FocusPositionSave: when the focus asks the shared writer to store its position (#8).
+FUNCTION_BLOCK FB_FocusPositionSave_Tests EXTENDS TcUnit.FB_TestSuite
+VAR
+	fbChange		: HalfBROT.FB_FocusPositionSave;
+	writerChange	: FB_PersistentWriterStub;
+	fbSmall		: HalfBROT.FB_FocusPositionSave;
+	writerSmall	: FB_PersistentWriterStub;
+	fbMoving		: HalfBROT.FB_FocusPositionSave;
+	writerMoving	: FB_PersistentWriterStub;
+	fbRate		: HalfBROT.FB_FocusPositionSave;
+	writerRate	: FB_PersistentWriterStub;
+	fbHomed		: HalfBROT.FB_FocusPositionSave;
+	writerHomed	: FB_PersistentWriterStub;
+	fbBack		: HalfBROT.FB_FocusPositionSave;
+	writerBack	: FB_PersistentWriterStub;
+	fbNone		: HalfBROT.FB_FocusPositionSave;
+	writerNone	: FB_PersistentWriterStub;
+	fbLate		: HalfBROT.FB_FocusPositionSave;
+	writerLate	: FB_PersistentWriterStub;
+	bAsks_Once_For_A_Change	: BOOL;
+	bSmall_Change_Is_Ignored	: BOOL;
+	bNot_While_Moving	: BOOL;
+	bAt_Most_Once_Per_Interval	: BOOL;
+	bAsks_After_A_Homing	: BOOL;
+	bA_Change_And_Back_Is_Asked_For	: BOOL;
+	bNo_Position_Is_Saved_Too	: BOOL;
+	bChange_Is_Kept_Without_Writer	: BOOL;
+END_VAR
+]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[Asks_Once_For_A_Change();
+Small_Change_Is_Ignored();
+Not_While_Moving();
+At_Most_Once_Per_Interval();
+Asks_After_A_Homing();
+A_Change_And_Back_Is_Asked_For();
+No_Position_Is_Saved_Too();
+Change_Is_Kept_Without_Writer();
+]]></ST>
+    </Implementation>
+    <Method Name="Asks_Once_For_A_Change" Id="{c4a6a28c-278c-4563-98a6-813200877326}">
+      <Declaration><![CDATA[// The restored position is no change; a new one is asked for once.
+METHOD PRIVATE Asks_Once_For_A_Change
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Asks_Once_For_A_Change');
+IF NOT bAsks_Once_For_A_Change THEN
+	bAsks_Once_For_A_Change := TRUE;
+	fbChange.ipWriter := writerChange;
+	fbChange.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbChange(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 0, Actual := writerChange.nRequests, Message := 'restored value');
+	FOR i := 1 TO 3 DO
+		fbChange(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerChange.nRequests, Message := 'changed');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Small_Change_Is_Ignored" Id="{1c2ccfa8-6656-45b9-99a9-e4ffc4441a46}">
+      <Declaration><![CDATA[// Below the tolerance.
+METHOD PRIVATE Small_Change_Is_Ignored
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Small_Change_Is_Ignored');
+IF NOT bSmall_Change_Is_Ignored THEN
+	bSmall_Change_Is_Ignored := TRUE;
+	fbSmall.ipWriter := writerSmall;
+	fbSmall.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbSmall(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbSmall(fPosition := 50.003, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 0, Actual := writerSmall.nRequests, Message := 'within tolerance');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Not_While_Moving" Id="{3f7cda95-70ae-4cc6-86c3-5d29c548e82b}">
+      <Declaration><![CDATA[// Asked at rest only.
+METHOD PRIVATE Not_While_Moving
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Not_While_Moving');
+IF NOT bNot_While_Moving THEN
+	bNot_While_Moving := TRUE;
+	fbMoving.ipWriter := writerMoving;
+	fbMoving.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbMoving(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbMoving(fPosition := 51.0, bAtRest := FALSE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 0, Actual := writerMoving.nRequests, Message := 'moving');
+	FOR i := 1 TO 3 DO
+		fbMoving(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerMoving.nRequests, Message := 'at rest');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="At_Most_Once_Per_Interval" Id="{7b1745c1-fe4a-4cbb-bdcd-a1e13263dc5b}">
+      <Declaration><![CDATA[// A change within the interval waits for its end.
+METHOD PRIVATE At_Most_Once_Per_Interval
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('At_Most_Once_Per_Interval');
+IF NOT bAt_Most_Once_Per_Interval THEN
+	bAt_Most_Once_Per_Interval := TRUE;
+	fbRate.ipWriter := writerRate;
+	fbRate.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbRate(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	// one call: the request restarts the interval, and the longer time set below applies from its start (a TON that has
+	// already elapsed stays elapsed when its time is raised)
+	fbRate(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	AssertEquals_UDINT(Expected := 1, Actual := writerRate.nRequests, Message := 'first');
+	fbRate.tMinInterval := T#1H;
+	FOR i := 1 TO 3 DO
+		fbRate(fPosition := 52.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerRate.nRequests, Message := 'too soon');
+	fbRate.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbRate(fPosition := 52.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 2, Actual := writerRate.nRequests, Message := 'after the interval');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Asks_After_A_Homing" Id="{242da777-da7d-497c-a522-bb8fa443aaf7}">
+      <Declaration><![CDATA[// Once after a homing, also without a change, and only when at rest.
+METHOD PRIVATE Asks_After_A_Homing
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Asks_After_A_Homing');
+IF NOT bAsks_After_A_Homing THEN
+	bAsks_After_A_Homing := TRUE;
+	fbHomed.ipWriter := writerHomed;
+	fbHomed.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbHomed(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbHomed(fPosition := 50.0, bAtRest := FALSE, bHomed := TRUE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 0, Actual := writerHomed.nRequests, Message := 'not at rest');
+	FOR i := 1 TO 3 DO
+		fbHomed(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerHomed.nRequests, Message := 'at rest');
+	FOR i := 1 TO 3 DO
+		fbHomed(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerHomed.nRequests, Message := 'once');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="A_Change_And_Back_Is_Asked_For" Id="{a63a131e-2575-4946-b0f6-67819d1e60f2}">
+      <Declaration><![CDATA[// Another user of the writer may have stored the position in between.
+METHOD PRIVATE A_Change_And_Back_Is_Asked_For
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('A_Change_And_Back_Is_Asked_For');
+IF NOT bA_Change_And_Back_Is_Asked_For THEN
+	bA_Change_And_Back_Is_Asked_For := TRUE;
+	fbBack.ipWriter := writerBack;
+	fbBack.tMinInterval := T#1H;
+	FOR i := 1 TO 3 DO
+		fbBack(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbBack(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbBack(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 0, Actual := writerBack.nRequests, Message := 'interval running');
+	fbBack.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbBack(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerBack.nRequests, Message := 'still asked for');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="No_Position_Is_Saved_Too" Id="{fd19d47b-3110-4101-baa9-b308adec3b62}">
+      <Declaration><![CDATA[// Between a position and none (-1), whatever the tolerance.
+METHOD PRIVATE No_Position_Is_Saved_Too
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('No_Position_Is_Saved_Too');
+IF NOT bNo_Position_Is_Saved_Too THEN
+	bNo_Position_Is_Saved_Too := TRUE;
+	fbNone.ipWriter := writerNone;
+	fbNone.tMinInterval := T#0S;
+	fbNone.fTolerance := 1000.0;
+	FOR i := 1 TO 3 DO
+		fbNone(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbNone(fPosition := -1.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerNone.nRequests, Message := 'dropped position');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Change_Is_Kept_Without_Writer" Id="{98406d7e-002a-4a35-80c8-cf3831163e3e}">
+      <Declaration><![CDATA[// Nothing to ask: the change waits.
+METHOD PRIVATE Change_Is_Kept_Without_Writer
+VAR
+	i		: INT;
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Change_Is_Kept_Without_Writer');
+IF NOT bChange_Is_Kept_Without_Writer THEN
+	bChange_Is_Kept_Without_Writer := TRUE;
+	fbLate.tMinInterval := T#0S;
+	FOR i := 1 TO 3 DO
+		fbLate(fPosition := 50.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	FOR i := 1 TO 3 DO
+		fbLate(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	fbLate.ipWriter := writerLate;
+	FOR i := 1 TO 3 DO
+		fbLate(fPosition := 51.0, bAtRest := TRUE, bHomed := FALSE);
+	END_FOR
+	AssertEquals_UDINT(Expected := 1, Actual := writerLate.nRequests, Message := 'asked once assigned');
+	TEST_FINISHED();
+END_IF
+]]></ST>
+      </Implementation>
+    </Method>
+  </POU>
+</TcPlcObject>

@@ -75,9 +75,10 @@ implements the `I_Axis` interface. Common features:
   (`MC_ForceCalibration`, no motion, position unchanged, `fCalibPosition` ignored);
   the focus (incremental encoder) takes the stored last position with `MC_Direct`
   (no motion) or, without one, homes onto the cam at `fHomingPosition`. The stored position is also written to
-  disk (`FB_WritePersistentData`, port `nPersistentAdsPort` = 851) after it changed, at rest, at most once a
-  minute, so an unclean power-off restores the last position written, not the one of the last clean shutdown (#8). After an SoE reset the axis
-  must fully re-home.
+  disk after it changed, at rest, at most once a minute (`FB_FocusPositionSave`), so an unclean power-off restores
+  the last position written, not the one of the last clean shutdown (#8). The writing is done by the application's
+  one `BROTLib.FB_PersistentWriter`, passed in as `ipPersistentWriter`; without it the focus logs an error and the
+  position is only stored on a clean shutdown. After an SoE reset the axis must fully re-home.
 - **Failed homing** — a cam homing that fails or is stopped leaves the NC's virtual position (about -1e10) and the soft limits
   refuse every jog (#147). If it started on a calibrated axis, `FB_HomeFailPosition` adds up the travel and `MC_SetPosition` restores
   `start + travel` (0.5 deg inside the window); the axis stays uncalibrated, jog only.

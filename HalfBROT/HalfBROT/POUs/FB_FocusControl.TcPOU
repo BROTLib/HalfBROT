@@ -23,8 +23,9 @@ VAR_INPUT
 	ptPowerSettle			: TIME := T#100MS;
 	ptPowerTimeout			: TIME := T#2S;
 
-	// ADS port of the PLC runtime whose persistent data are written (#8), 851 = first PLC runtime
-	nPersistentAdsPort		: UINT := 851;
+	// writes the stored position to disk while running (#8): the one FB_PersistentWriter of the PLC runtime, shared with
+	// the other users. 0 = the position is not saved, logged as an error
+	ipPersistentWriter		: BROTLib.I_PersistentWriter;
 
 	// a manual re-home (ManualHome) is also accepted outside automatic mode, i.e. with the cabinet key on Local (the HMI,
 	// where the telescope mode is manual or off). The drive is then enabled for the homing like for a jog (FB_FocusDriveEnable
@@ -75,30 +76,11 @@ VAR
 	IbLimitFar: BOOL;	// DIN30 3.5
 	refAxis			: AXIS_REF;
 
-	// write of fLastPosition to disk while running, see _WritePersistentPosition (#8)
-	fbWritePersistent		: FB_WritePersistentData;
-	nPersistStep			: INT;		// 0 idle, 1 started, 2 running, 10 finished
-	bPersistInit			: BOOL;		// fSavedPosition taken in the first cycle
-	fSavedPosition			: LREAL;	// fLastPosition at the last successful write (or as restored)
-	fWritePosition			: LREAL;	// fLastPosition when the running write started
-	bSaveRequested			: BOOL;		// write once after HomeDone
+	fbPositionSave			: FB_FocusPositionSave;	// asks ipPersistentWriter to store fLastPosition (#8)
 	rtHomed					: R_TRIG;		// rising edge of 'homed and the homing procedure finished' (#80)
-	tonPersistInterval		: TON;		// rate limit since the last write start
-	tonPersistWatchdog		: TON;		// ends the sequence if BUSY never drops
-	bPersistWriteFailed		: BOOL;		// last write failed (cleared by the next successful one)
-	sPersistWriteMessage	: STRING(255);
-	persistWriteEvent		: FB_EventLog;
-	bPersistSlow			: BOOL;		// one call: the finished write took longer than tPersistSlow
-	sPersistSlowMessage		: STRING(255);
-	persistSlowEvent		: FB_EventLog;
+	noWriterEvent			: FB_EventLog;	// ipPersistentWriter is not assigned
 END_VAR
 VAR CONSTANT
-	tPersistMinInterval		: TIME := T#60S;	// at most one write per minute
-	tPersistRetryInterval	: TIME := T#10M;	// after a failed write
-	// a write during a power-on has taken more than the default ADS timeout of 5 s (MONET/N, ADS error 1861)
-	tPersistWriteTimeout	: TIME := T#30S;	// ADS timeout of the write
-	tPersistWatchdog		: TIME := T#40S;	// above tPersistWriteTimeout
-	tPersistSlow			: TIME := T#2S;		// a slower write is logged
 	// nErrorID of the power timeout (fbFocusUnlock.bPowerTimeout); not an NC error code, the NC axis itself has no error
 	nPowerTimeoutErrorID	: UDINT := 16#FF01;
 END_VAR
@@ -383,7 +365,6 @@ IF rtHomed.Q THEN
 	fbDriveEnable.RequestLock();	// lock when the axis is at rest, unless a move is wanted (#111)
 	fLastPosition := fActualPosition;	// the position reached, not the target
 	fPosition := LIMIT(fMinPosition, fActualPosition, fMaxPosition);	// nothing to chase after the homing (#111)
-	bSaveRequested := TRUE;	// write the new position to disk once (#8)
 END_IF
 	
 IF fbAxis.ResetDone THEN
@@ -441,8 +422,19 @@ bCalibrated := fbAxis.calibrated;
 // for less than ptFocusDelay), as before when the drive came up ptFocusDelay after the lock had opened
 bReady := fbAxis.Ready AND fbAxis.StandStill AND bFocusUnlocked OR NOT fbFocusUnlock.bDriveEnable;
 
-// all writes to fLastPosition of this cycle are done: store it on disk when it changed (#8)
-_WritePersistentPosition();
+// all writes to fLastPosition of this cycle are done: have it stored on disk when it changed (#8)
+fbPositionSave(
+	ipWriter	:= ipPersistentWriter,
+	fPosition	:= fLastPosition,
+	fTolerance	:= fTolerance,
+	bAtRest		:= NOT ObFocusUnlock AND NOT bHomeAxis AND NOT fbAxis.Busy,
+	bHomed		:= rtHomed.Q);
+noWriterEvent(
+	Trigger 		:= ipPersistentWriter = 0,
+	Level 			:= ADSLOG_MSGTYPE_ERROR,
+	FormatString 	:= '%s',
+	OnMessage 		:= 'Focus: no persistent writer, the stored position is not saved while running',
+	Comm 			:= fbComm);
 
 // send telemetry
 // PT set in the call: the declaration's initial value is evaluated only once, at init (#19)
@@ -489,99 +481,6 @@ METHOD PRIVATE _MigrateLastPosition : BOOL
 	fLastPposition := -1.0;
 	_MigrateLastPosition := TRUE;
 END_IF
-]]></ST>
-      </Implementation>
-    </Method>
-    <Method Name="_WritePersistentPosition" Id="{7ff5396a-4b4e-4414-9cdc-3e90d704cf61}">
-      <Declaration><![CDATA[// Persistent data are only written on a controlled TwinCAT shutdown, so after an unclean power-off fLastPosition would
-// be many moves old and MC_Direct would calibrate the incremental encoder to it (#8). Write the persistent data
-// (FB_WritePersistentData writes the whole persistent area of the PLC runtime) when fLastPosition changed and the
-// focus is at rest, at most once per tPersistMinInterval. A failed write never affects the focus: one error event,
-// retry after tPersistRetryInterval. State in the FB's VAR (a method's VAR is re-created per call).
-METHOD PRIVATE _WritePersistentPosition : BOOL
-VAR
-	bChanged	: BOOL;
-	bFailed		: BOOL;
-END_VAR
-]]></Declaration>
-      <Implementation>
-        <ST><![CDATA[// the restored value is taken as saved, so restoring it does not trigger a write
-IF NOT bPersistInit THEN
-	bPersistInit := TRUE;
-	fSavedPosition := fLastPosition;
-END_IF
-
-tonPersistWatchdog(IN := nPersistStep <> 0, PT := tPersistWatchdog);
-bFailed := FALSE;
-bPersistSlow := FALSE;
-
-CASE nPersistStep OF
-0:	// idle
-	tonPersistInterval(IN := TRUE, PT := SEL(bPersistWriteFailed, tPersistMinInterval, tPersistRetryInterval));
-	// a change below the positioning tolerance does not matter; the valid/-1 change covers the error case
-	bChanged := ABS(fLastPosition - fSavedPosition) > fTolerance
-		OR ((fLastPosition > 0.0) <> (fSavedPosition > 0.0))
-		OR bSaveRequested;
-	IF bChanged AND NOT ObFocusUnlock AND NOT bHomeAxis AND NOT fbAxis.Busy AND tonPersistInterval.Q THEN
-		fWritePosition := fLastPosition;
-		fbWritePersistent(START := FALSE);	// the next call is a rising edge
-		tonPersistInterval(IN := FALSE);
-		nPersistStep := 1;
-	END_IF
-
-1, 2:	// started, running
-	fbWritePersistent(
-		NETID := '',
-		PORT := nPersistentAdsPort,
-		START := TRUE,
-		TMOUT := tPersistWriteTimeout,
-		MODE := E_PersistentMode.SPDM_2PASS);
-	IF fbWritePersistent.ERR THEN
-		sPersistWriteMessage := CONCAT(CONCAT('Focus: writing persistent data failed (ADS error ', UDINT_TO_STRING(fbWritePersistent.ERRID)), ')');
-		bFailed := TRUE;
-	ELSIF tonPersistWatchdog.Q THEN
-		sPersistWriteMessage := 'Focus: writing persistent data timed out';
-		bFailed := TRUE;
-	ELSIF fbWritePersistent.BUSY THEN
-		nPersistStep := 2;
-	ELSIF nPersistStep = 2 THEN
-		nPersistStep := 10;
-	END_IF
-
-10:	// finished
-	fbWritePersistent(START := FALSE);
-	IF tonPersistWatchdog.ET > tPersistSlow THEN
-		sPersistSlowMessage := CONCAT(CONCAT('Focus: writing persistent data took ', UDINT_TO_STRING(TIME_TO_UDINT(tonPersistWatchdog.ET) / 1000)), ' s');
-		bPersistSlow := TRUE;
-	END_IF
-	fSavedPosition := fWritePosition;
-	bSaveRequested := FALSE;
-	bPersistWriteFailed := FALSE;
-	nPersistStep := 0;
-END_CASE
-
-IF bFailed THEN
-	// fSavedPosition and bSaveRequested stay: the write is tried again, but only after tPersistRetryInterval
-	fbWritePersistent(START := FALSE);
-	bPersistWriteFailed := TRUE;
-	nPersistStep := 0;
-END_IF
-
-persistWriteEvent(
-	Trigger 		:= bPersistWriteFailed,
-	Level 			:= ADSLOG_MSGTYPE_ERROR,
-	FormatString 	:= '%s',
-	OnMessage 		:= sPersistWriteMessage,
-	OffMessage 		:= 'Focus: persistent data written again',
-	OffLevel 		:= ADSLOG_MSGTYPE_HINT,
-	Comm 			:= fbComm);
-
-persistSlowEvent(
-	Trigger 		:= bPersistSlow,
-	Level 			:= ADSLOG_MSGTYPE_HINT,
-	FormatString 	:= '%s',
-	OnMessage 		:= sPersistSlowMessage,
-	Comm 			:= fbComm);
 ]]></ST>
       </Implementation>
     </Method>
