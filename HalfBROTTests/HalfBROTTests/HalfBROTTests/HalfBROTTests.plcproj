@@ -31,6 +31,12 @@
     <Compile Include="POUs\GVL_Diag.TcGVL">
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="POUs\FB_FocusPositionSave_Tests.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="POUs\FB_PersistentWriterStub.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="POUs\FB_NullComm.TcPOU">
       <SubType>Code</SubType>
     </Compile>
@@ -92,7 +98,7 @@
       <Namespace>HalfBROT</Namespace>
     </PlaceholderReference>
     <PlaceholderReference Include="BROTLib">
-      <DefaultResolution>BROTLib, 0.37.0 (BROT)</DefaultResolution>
+      <DefaultResolution>BROTLib, 0.38.0 (BROT)</DefaultResolution>
       <Namespace>BROTLib</Namespace>
     </PlaceholderReference>
     <PlaceholderReference Include="Tc2_Math">

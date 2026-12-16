@@ -13,6 +13,7 @@ VAR
 	fbFocusLocalTests	: FB_FocusLocal_Tests;		// HalfBROT#181
 	fbAxisControlTests	: FB_AxisControl_Tests;		// HalfBROT#188
 	fbFocusHomeTests	: FB_FocusHome_Tests;		// focus Home button
+	fbFocusPositionSaveTests	: FB_FocusPositionSave_Tests;	// shared persistent writer
 END_VAR
 ]]></Declaration>
     <Implementation>
