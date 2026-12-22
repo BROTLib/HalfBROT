@@ -141,7 +141,7 @@ IF fbAxis.StopDone THEN
 END_IF
 
 // drive diagnostic: error -> nErrorID and ERROR event, warning -> WARN event (#2)
-_CheckDiagnostic(sAxis := 'Elevation', bSoEResetOnReset := FALSE);
+_CheckDiagnostic(sAxis := 'Elevation', bSoEResetOnReset := TRUE);
 
 // diagnostic reset of the drive on bSoEReset
 _SoEReset(sAxis := 'Elevation');

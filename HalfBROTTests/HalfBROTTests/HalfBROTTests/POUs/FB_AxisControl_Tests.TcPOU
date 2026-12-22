@@ -16,6 +16,8 @@ Error_Clears_And_Go_Works_After_It();
 Reset_Clears_The_Request();
 MoveDone_Clears_The_Request();
 Move_FALSE_Drops_A_Waiting_Move();
+Drive_Reset_On_A_Reset_With_A_Drive_Error();
+Drive_Reset_Waits_For_STO_Release();
 ]]></ST>
     </Implementation>
     <Method Name="Stop_During_Move_Clears_The_Request" Id="{cff4b19c-8723-445c-bf2e-2707c22d8300}">
@@ -193,6 +195,38 @@ rig();
 Check(rig.MoveAxis AND rig.MoveWaits(), 'the move is requested');
 rig.MoveAxis := FALSE;
 Check(NOT rig.MoveWaits(), 'the waiting move is dropped');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Drive_Reset_On_A_Reset_With_A_Drive_Error" Id="{8d4f1c72-3a9e-4b05-9f61-27c8e5ab0d14}">
+      <Declaration><![CDATA[// A reset while the drive shows an F error resets the drive; no reset request or no error does not.
+METHOD PRIVATE Drive_Reset_On_A_Reset_With_A_Drive_Error
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Drive_Reset_On_A_Reset_With_A_Drive_Error');
+sCurrent := 'Drive_Reset_On_A_Reset_With_A_Drive_Error: ';
+Check(NOT rig.CheckDiagnostic(nDiag := 16#FDD3, bSto := FALSE, bResetReq := FALSE), 'no drive reset without a reset request');
+Check(rig.CheckDiagnostic(nDiag := 16#FDD3, bSto := FALSE, bResetReq := TRUE), 'drive reset requested');
+TEST_FINISHED();
+]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Drive_Reset_Waits_For_STO_Release" Id="{c2a75e09-6b18-4d3f-8e40-91f7d3b62a58}">
+      <Declaration><![CDATA[// The cabinet Reset is pressed before STO is released: the attempt is not used up.
+METHOD PRIVATE Drive_Reset_Waits_For_STO_Release
+VAR
+	rig	: FB_AxisRig(comm := 0);
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[TEST('Drive_Reset_Waits_For_STO_Release');
+sCurrent := 'Drive_Reset_Waits_For_STO_Release: ';
+Check(NOT rig.CheckDiagnostic(nDiag := 16#FDD3, bSto := TRUE, bResetReq := TRUE), 'nothing while the drive is in STO');
+Check(rig.CheckDiagnostic(nDiag := 16#FDD3, bSto := FALSE, bResetReq := TRUE), 'a held request starts it when STO is released');
 TEST_FINISHED();
 ]]></ST>
       </Implementation>
