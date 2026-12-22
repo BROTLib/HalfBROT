@@ -95,7 +95,7 @@ IF fbAxis.StopDone THEN
 	bStopAxis := FALSE;
 END_IF
 // drive diagnostic: error -> nErrorID and ERROR event, warning -> WARN event (#2)
-_CheckDiagnostic(sAxis := 'Azimuth', bSoEResetOnReset := FALSE);
+_CheckDiagnostic(sAxis := 'Azimuth', bSoEResetOnReset := TRUE);
 
 fbReadParameter(	
 	Axis 			:= axisRef, 

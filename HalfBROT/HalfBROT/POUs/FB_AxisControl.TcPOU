@@ -24,7 +24,7 @@ VAR
 	InDigitalInputs	: WORD;		// digitale inputs der Endlagen
 	InDiagnostic	: UDINT;	// diagnostic number
 	InTorque	: INT;		// torque feedback of the drive in 0.1 % (fTorque = InTorque / 10)
-	IbSTO	: BOOL;		// STO state of the drive: linked and shown in the Safety visualisation of MONETS/MONETN, not used by the axis logic
+	IbSTO	: BOOL;		// STO state of the drive: linked and shown in the Safety visualisation of MONETS/MONETN, of the axis logic only _CheckDiagnostic reads it
 	InEcState	: UINT;		// EtherCAT state of the drive (InfoData)
 	InEcAddr	: AMSADDR;	// EtherCAT master NetId and slave address of the drive (InfoData)
 	fbDriveState		: FB_EcSlaveStateMonitor;
@@ -267,12 +267,14 @@ homeRestoreFailedEvent(
 // E (warning, except the limit switch warnings ECD0/ECD1): WARN event after 2 s, nErrorID untouched.
 // D (information, incl. D012..D015) and 0 (drive not up yet): nothing.
 // bSoEResetOnReset: a reset request (rising bReset) while the drive shows an error also resets the drive (SoE,
-// via bSoEReset/_SoEReset), at most once per drive error; re-armed after 10 s without a drive error, so the
+// via bSoEReset/_SoEReset), at most once per drive error. While the drive is in STO (IbSTO) a request does not count: one
+// still held when STO is released starts it then, so a reset pressed before the safety is back does not use up the attempt.
+// Re-armed after 10 s without a drive error, so the
 // bReset that _SoEReset sets after the drive reset cannot start another one.
 METHOD PROTECTED _CheckDiagnostic
 VAR_INPUT
 	sAxis				: STRING;	// axis name for the event log
-	bSoEResetOnReset	: BOOL;		// derotator: SoE reset on a reset while the drive shows an error
+	bSoEResetOnReset	: BOOL;		// SoE reset on a reset while the drive shows an error (all three axis blocks)
 END_VAR
 ]]></Declaration>
       <Implementation>
@@ -298,7 +300,7 @@ END_IF
 
 // automatic SoE reset. ResetDone covers an MC_Reset that finished in the cycle bReset rose (bReset is already
 // FALSE again here then).
-resetTrigger(CLK := bReset OR fbAxis.ResetDone);
+resetTrigger(CLK := (bReset OR fbAxis.ResetDone) AND NOT IbSTO);
 tonDiagnosticClear(IN := NOT bDiagnosticError, PT := T#10S);
 IF tonDiagnosticClear.Q THEN
 	bAutoSoEResetArmed := TRUE;

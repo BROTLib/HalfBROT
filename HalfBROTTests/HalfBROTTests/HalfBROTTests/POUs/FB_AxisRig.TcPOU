@@ -35,6 +35,24 @@ METHOD MoveWaits : BOOL
 ]]></ST>
       </Implementation>
     </Method>
+    <Method Name="CheckDiagnostic" Id="{5b0e2a61-9d3c-4f7e-a2b8-6c1d94e0f357}">
+      <Declaration><![CDATA[// one cycle of the real _CheckDiagnostic with the automatic drive reset on; TRUE = a drive (SoE) reset is requested
+METHOD CheckDiagnostic : BOOL
+VAR_INPUT
+	nDiag		: UDINT;	// S-0-0390 of the drive
+	bSto		: BOOL;		// the drive is in STO
+	bResetReq	: BOOL;		// the axis reset request
+END_VAR
+]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[InDiagnostic := nDiag;
+IbSTO := bSto;
+bReset := bResetReq;
+_CheckDiagnostic(sAxis := 'Rig', bSoEResetOnReset := TRUE);
+CheckDiagnostic := bSoEReset;
+]]></ST>
+      </Implementation>
+    </Method>
     <Method Name="StopSent" Id="{534ac07a-cfe9-4d03-8337-4e3ecbb94696}">
       <Declaration><![CDATA[// fbAxis.Stop() was called
 METHOD StopSent : BOOL
